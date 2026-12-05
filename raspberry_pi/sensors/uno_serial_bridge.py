@@ -70,5 +70,19 @@ class UnoSerialBridge:
             self.read_one_message()
         return self.latest_readings
 
+    def read_all_waiting(self) -> list[dict]:
+        """Read every complete line already waiting in the buffer, without waiting for new ones.
+
+        Used by data_logger.py, which only visits the Uno every few seconds.
+        Returns only the messages received during this call, so a missing
+        reading shows up as a blank instead of an old value being repeated.
+        """
+        messages_received: list[dict] = []
+        while self.serial_connection.in_waiting > 0:
+            message = self.read_one_message()
+            if message is not None:
+                messages_received.append(message)
+        return messages_received
+
     def close(self) -> None:
         self.serial_connection.close()
