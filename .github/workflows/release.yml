@@ -1,0 +1,77 @@
+# Firmware release: pushing a version tag such as v0.1.0 compiles the Uno and
+# ESP32 sketches and publishes the files on the repo's Releases page.
+name: Firmware release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write # needed to create the release
+
+jobs:
+  release:
+    name: Build and publish firmware
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out the code (with full history for the changelog)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up arduino-cli and board cores
+        uses: ./.github/actions/setup-arduino-cores
+
+      - name: Compile all sketches
+        run: bash tools/compile_firmware.sh build/firmware
+
+      - name: Collect firmware files with clear names
+        run: |
+          mkdir -p release_files
+          cp "build/firmware/water_sensor_bridge/water_sensor_bridge.ino.hex" \
+             "release_files/water_sensor_bridge-uno-${TAG}.hex"
+          for sketch_name in blink_test motor_control; do
+              # App-only image (flash at 0x10000) and a complete image (flash at 0x0).
+              cp "build/firmware/${sketch_name}/${sketch_name}.ino.bin" \
+                 "release_files/${sketch_name}-esp32-${TAG}.bin"
+              cp "build/firmware/${sketch_name}/${sketch_name}.ino.merged.bin" \
+                 "release_files/${sketch_name}-esp32-${TAG}-full.bin"
+          done
+          # Checksums let anyone confirm a download is not corrupted.
+          (cd release_files && sha256sum -- * > SHA256SUMS.txt)
+          ls -l release_files
+
+      - name: Write the changelog
+        run: |
+          previous_tag="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [[ -n "${previous_tag}" ]]; then
+              commit_range="${previous_tag}..${TAG}"
+              heading="Changes since ${previous_tag}"
+          else
+              commit_range="${TAG}"
+              heading="Changes (first release)"
+          fi
+          {
+              echo "## ${heading}"
+              git log --no-merges --format='- %s (%h)' "${commit_range}"
+              echo
+              echo "## Files"
+              echo "- \`water_sensor_bridge-uno-${TAG}.hex\`: Arduino Uno water sensor bridge"
+              echo "- \`*-esp32-${TAG}-full.bin\`: complete ESP32 image, flash at address 0x0"
+              echo "- \`*-esp32-${TAG}.bin\`: ESP32 app only, flash at address 0x10000"
+              echo "- \`SHA256SUMS.txt\`: checksums"
+              echo
+              echo "Built automatically by GitHub Actions. Not tested on hardware unless stated above."
+          } > release_notes.md
+          cat release_notes.md
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${TAG}" release_files/* \
+              --title "Firmware ${TAG}" \
+              --notes-file release_notes.md \
+              --verify-tag
