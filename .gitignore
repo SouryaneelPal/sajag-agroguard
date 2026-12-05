@@ -1,0 +1,38 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ---------- Virtual environments ----------
+venv/
+.venv/
+agroguard-venv/
+
+# ---------- Secrets (never commit) ----------
+.env
+*.env
+!.env.example
+
+# ---------- Sensor logs ----------
+*.csv
+raspberry_pi/logs/
+logs/
+
+# ---------- macOS ----------
+.DS_Store
+.AppleDouble
+._*
+
+# ---------- Arduino / PlatformIO build output ----------
+build/
+*.hex
+*.elf
+*.bin
+*.map
+.pio/
+
+# ---------- Editors ----------
+.vscode/
+.idea/
