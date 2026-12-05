@@ -9,7 +9,8 @@ Planned wiring (Raspberry Pi 4 physical pin numbers):
     Exact preamplifier not chosen yet. Do NOT connect a bare piezo to a GPIO pin:
     it can generate voltage spikes well above 3.3 V when tapped.
 
-Why we need it: Published research reports that water-stressed stems give off ultrasonic/acoustic clicks (cavitation); counting them hints at drought stress.
+Why we need it: Published research reports that water-stressed stems give off
+ultrasonic/acoustic clicks (cavitation); counting them hints at drought stress.
 Planned output: recorded audio clip path and a count of acoustic events per minute
 """
 

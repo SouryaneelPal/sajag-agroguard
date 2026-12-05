@@ -13,7 +13,8 @@ Planned wiring (Raspberry Pi 4 physical pin numbers):
     Wire colours and register addresses differ between sellers: confirm with the seller's manual.
 
 Why we need it: Tests soil before sowing so the system can recommend suitable crops and fertiliser.
-Planned output: nitrogen, phosphorus, potassium (mg/kg), ph, electrical_conductivity (uS/cm), moisture (%), temperature (C)
+Planned output: nitrogen, phosphorus, potassium (mg/kg), ph, electrical_conductivity (uS/cm),
+moisture (%), temperature (C)
 """
 
 from __future__ import annotations
