@@ -10,6 +10,9 @@ inputs:
   esp32-core-version:
     description: Version of the esp32:esp32 core (ESP32 DevKit V1)
     default: "3.3.13"
+  use-cache:
+    description: Reuse cores saved by earlier runs ("true") or always download fresh ("false")
+    default: "true"
 
 runs:
   using: composite
@@ -20,6 +23,9 @@ runs:
       uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
 
     - name: Restore cached board cores
+      # Release builds switch this off, so published firmware is always built
+      # from cores freshly downloaded and checksum-verified by arduino-cli.
+      if: inputs.use-cache == 'true'
       uses: actions/cache@v4
       with:
         path: ~/.arduino15

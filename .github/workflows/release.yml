@@ -25,6 +25,8 @@ jobs:
 
       - name: Set up arduino-cli and board cores
         uses: ./.github/actions/setup-arduino-cores
+        with:
+          use-cache: "false" # fresh download for anything we publish
 
       - name: Compile all sketches
         run: bash tools/compile_firmware.sh build/firmware

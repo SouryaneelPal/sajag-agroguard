@@ -28,7 +28,8 @@ see which step failed and why.
 
 **Arduino and ESP32 builds**
 1. Installs `arduino-cli` and the board cores (`arduino:avr` 1.8.8, `esp32:esp32` 3.3.13).
-   The cores are cached, so only the first run downloads them (several hundred MB).
+   The cores are cached, so only the first CI run downloads them (several hundred MB).
+   Release builds skip the cache and always download fresh cores.
 2. Runs [`tools/compile_firmware.sh`](../tools/compile_firmware.sh), which compiles
    `water_sensor_bridge` for the Uno and `blink_test` and `motor_control` for the ESP32.
 
