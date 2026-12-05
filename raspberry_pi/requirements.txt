@@ -1,0 +1,7 @@
+# Python packages for the Raspberry Pi code (installed into a venv by setup_pi.sh).
+smbus2>=0.4.3        # I2C access for the HW-290 (MPU-6050, BMP180, HMC5883L)
+pyserial>=3.5        # UART / USB serial for the GPS and the Arduino Uno
+pynmea2>=1.19        # parses NMEA sentences from the NEO-6M GPS
+gpiozero>=2.0        # GPIO access for the HC-SR04 ultrasonic sensor
+lgpio>=0.2.2.0       # GPIO back-end used by gpiozero on current Raspberry Pi OS
+PyYAML>=6.0          # reads config.yaml

@@ -1,0 +1,54 @@
+# Sajag AgroGuard - Raspberry Pi configuration
+# Every pin, address, port and timing value lives here so no Python file
+# needs editing when wiring changes. GPIO numbers are BCM numbers, not
+# physical header pin numbers (see docs/wiring.md for both).
+
+logging:
+  log_interval_seconds: 5          # how often data_logger.py takes a reading
+  log_folder: logs                 # relative to the raspberry_pi/ folder
+
+i2c:
+  bus_number: 1                    # /dev/i2c-1 on the Pi header (pins 3 and 5)
+
+hw290_motion:
+  mpu6050_address: 0x68
+  bmp180_address: 0x77
+  hmc5883l_address: 0x1E           # only visible after MPU-6050 I2C bypass is on
+  # Magnetic declination for the field location, in degrees (east is positive).
+  # Look it up for your village; 0.0 means "not corrected yet".
+  magnetic_declination_degrees: 0.0
+
+gps_neo6m:
+  serial_port: /dev/serial0
+  baud_rate: 9600
+  read_timeout_seconds: 1.0
+
+ultrasonic_hcsr04:
+  trigger_gpio: 23                 # physical pin 16
+  echo_gpio: 24                    # physical pin 18 - through 1k/2k divider!
+  maximum_distance_metres: 4.0
+
+uno_serial_bridge:
+  serial_port: /dev/ttyACM0
+  baud_rate: 115200
+  read_timeout_seconds: 2.0
+
+# ---------------------------------------------------------------
+# Planned hardware (NOT purchased yet). Values are the planned
+# defaults from the datasheets; confirm them when the parts arrive.
+# ---------------------------------------------------------------
+planned:
+  mlx90614_address: 0x5A
+  bme280_address: 0x76
+  bh1750_address: 0x23
+  ads1115_address: 0x48
+  ens160_addresses: [0x52, 0x53]
+  soil_probe_serial_port: /dev/ttyUSB0
+  soil_probe_baud_rate: 4800
+  soil_probe_modbus_address: 1
+  hx711_data_gpio: 5
+  hx711_clock_gpio: 6
+  flow_sensor_gpio: 17
+  cellular_modem_serial_port: /dev/ttyUSB2
+  relay_valve_gpio: 27
+  relay_pump_gpio: 22
