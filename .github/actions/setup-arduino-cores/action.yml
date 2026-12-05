@@ -15,7 +15,9 @@ runs:
   using: composite
   steps:
     - name: Install arduino-cli
-      uses: arduino/setup-arduino-cli@v2
+      # Pinned to an exact commit (v2.1.0) so a changed tag can never swap in other code.
+      # Dependabot (.github/dependabot.yml) proposes updates.
+      uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
 
     - name: Restore cached board cores
       uses: actions/cache@v4

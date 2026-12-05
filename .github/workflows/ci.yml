@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Check out the code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps don't need git credentials
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v6
@@ -52,6 +54,8 @@ jobs:
     steps:
       - name: Check out the code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps don't need git credentials
 
       - name: Set up arduino-cli and board cores
         uses: ./.github/actions/setup-arduino-cores
