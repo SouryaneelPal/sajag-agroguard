@@ -1,0 +1,73 @@
+"""Pretend hardware for tests: a fake I2C bus and a fake serial port."""
+
+from __future__ import annotations
+
+
+class FakeI2CBus:
+    """Behaves like smbus2.SMBus for the calls our drivers make.
+
+    registers_by_address maps an I2C address to {register number: byte value}.
+    Talking to an address that is not in the map raises OSError, exactly like
+    a real bus does when nothing answers.
+    """
+
+    def __init__(self, registers_by_address: dict[int, dict[int, int]]) -> None:
+        self.registers_by_address = registers_by_address
+        self.writes: list[tuple[int, int, int]] = []
+        self.closed = False
+
+    def _registers_for(self, i2c_address: int) -> dict[int, int]:
+        if i2c_address not in self.registers_by_address:
+            raise OSError(121, "Remote I/O error")  # the errno a real Pi gives
+        return self.registers_by_address[i2c_address]
+
+    def write_byte_data(self, i2c_address: int, register: int, value: int) -> None:
+        self._registers_for(i2c_address)
+        self.writes.append((i2c_address, register, value))
+
+    def read_byte_data(self, i2c_address: int, register: int) -> int:
+        return self._registers_for(i2c_address).get(register, 0)
+
+    def read_i2c_block_data(self, i2c_address: int, start_register: int, length: int) -> list[int]:
+        registers = self._registers_for(i2c_address)
+        return [registers.get(start_register + offset, 0) for offset in range(length)]
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def put_word(registers: dict[int, int], start_register: int, value: int) -> None:
+    """Store a 16-bit value (high byte first) the way the sensor chips do."""
+    value &= 0xFFFF  # turns negative numbers into two's complement
+    registers[start_register] = value >> 8
+    registers[start_register + 1] = value & 0xFF
+
+
+class FakeSerialPort:
+    """Behaves like serial.Serial for readline / in_waiting, fed from a list of lines."""
+
+    def __init__(self, lines: list[bytes]) -> None:
+        self.lines_still_to_send = list(lines)
+        self.closed = False
+
+    @property
+    def in_waiting(self) -> int:
+        return sum(len(line) for line in self.lines_still_to_send)
+
+    def readline(self) -> bytes:
+        # A real port returns b"" when the read timeout runs out with no data.
+        return self.lines_still_to_send.pop(0) if self.lines_still_to_send else b""
+
+    def reset_input_buffer(self) -> None:
+        pass  # keep the test lines: they stand for data arriving after the reset
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def nmea_sentence(body: str) -> bytes:
+    """Wrap an NMEA body (without $ and checksum) into a complete, valid line."""
+    checksum = 0
+    for character in body:
+        checksum ^= ord(character)  # NMEA checksum = XOR of every character
+    return f"${body}*{checksum:02X}\r\n".encode("ascii")

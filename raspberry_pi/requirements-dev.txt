@@ -1,0 +1,5 @@
+# Extra tools for checking the code (used by GitHub Actions CI and on your laptop).
+# They are not needed on the Pi for normal running.
+-r requirements.txt
+pytest>=8.0      # runs the hardware-free tests in unit_tests/
+ruff>=0.6        # finds mistakes such as unused imports and undefined names

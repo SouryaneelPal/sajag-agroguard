@@ -1,0 +1,18 @@
+# Tool settings only - this file does not make the repo an installable package.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+# Folders whose modules count as "our own" when ruff sorts imports.
+src = ["raspberry_pi", "raspberry_pi/unit_tests"]
+
+[tool.ruff.lint]
+# E = style errors, F = real mistakes (undefined names, unused imports), W = warnings,
+# I = import order, B = common bugs, UP = old Python syntax that has a newer form.
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+# Only the hardware-free tests. raspberry_pi/tests/ holds live scripts that need real sensors.
+testpaths = ["raspberry_pi/unit_tests"]
+pythonpath = ["raspberry_pi"]
+addopts = "-ra"
