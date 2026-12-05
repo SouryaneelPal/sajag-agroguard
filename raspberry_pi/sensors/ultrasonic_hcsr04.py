@@ -1,7 +1,7 @@
 """HC-SR04 ultrasonic distance sensor driver (uses the gpiozero library).
 
 Wiring (HC-SR04 -> Raspberry Pi 4, physical pin numbers):
-    VCC  -> pin 2 (5 V)      the HC-SR04 needs 5 V to work
+    VCC  -> pin 4 (5 V)      the HC-SR04 needs 5 V to work (pin 2 is used by the GPS)
     GND  -> pin 14 (GND)
     Trig -> pin 16 (GPIO23)  a 3.3 V trigger pulse is enough for the sensor
     Echo -> voltage divider -> pin 18 (GPIO24)
