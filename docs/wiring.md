@@ -1,0 +1,151 @@
+# Wiring
+
+All Raspberry Pi pins are given as **physical pin number (BCM GPIO name)**.
+Pin 1 is the corner pin nearest the SD card slot, marked with a square pad.
+The same values live in [`raspberry_pi/config.yaml`](../raspberry_pi/config.yaml);
+if you change wiring, change both.
+
+> **Power off the Pi before changing any wiring.** See the Safety section in the README.
+
+## Raspberry Pi 4 pin usage summary
+
+| Physical pin | Name | Used by |
+|---|---|---|
+| 1 | 3.3 V | HW-290 VCC (later shared through a breadboard rail with the other 3.3 V I2C boards) |
+| 2 | 5 V | NEO-6M GPS VCC |
+| 3 | GPIO2 / SDA1 | HW-290 SDA (I2C bus 1) |
+| 4 | 5 V | HC-SR04 VCC |
+| 5 | GPIO3 / SCL1 | HW-290 SCL (I2C bus 1) |
+| 6 | GND | HW-290 GND, GPS GND |
+| 8 | GPIO14 / TXD | GPS RX (optional) |
+| 10 | GPIO15 / RXD | GPS TX |
+| 14 | GND | HC-SR04 GND, bottom of echo divider |
+| 16 | GPIO23 | HC-SR04 Trig |
+| 18 | GPIO24 | HC-SR04 Echo **through divider** |
+| USB | — | Arduino Uno (`/dev/ttyACM0`) |
+
+## Connected now
+
+### HW-290 / GY-87 (MPU-6050 + BMP180 + HMC5883L)
+
+| HW-290 pin | Raspberry Pi | Note |
+|---|---|---|
+| VCC | pin 1 (3.3 V) | Board has its own regulator |
+| GND | pin 6 (GND) | |
+| SDA | pin 3 (GPIO2) | I2C bus 1 |
+| SCL | pin 5 (GPIO3) | I2C bus 1 |
+| FSYNC, INTA, DRDY | not connected | |
+
+I2C addresses: MPU-6050 `0x68`, BMP180 `0x77`, HMC5883L `0x1E`.
+The compass only appears after the MPU-6050 "I2C bypass" is switched on, which
+`hw290_motion.py` does. Check with `i2cdetect -y 1`: before running the test you
+should see `68` and `77`; after running it, `1e` as well. If you see `0d` instead
+of `1e`, your board has a QMC5883L clone compass, which needs a different driver.
+
+### NEO-6M GPS (GY-GPS6MV2)
+
+| GPS pin | Raspberry Pi | Note |
+|---|---|---|
+| VCC | pin 2 (5 V) | Board has its own 3.3 V regulator |
+| GND | pin 6 (GND) | |
+| TX | pin 10 (GPIO15, RXD) | GPS → Pi |
+| RX | pin 8 (GPIO14, TXD) | Pi → GPS, optional |
+
+Serial port `/dev/serial0`, 9600 baud. The serial **login console must be off**
+and the serial **hardware on** (`setup_pi.sh` does this).
+
+### HC-SR04 ultrasonic
+
+| HC-SR04 pin | Raspberry Pi | Note |
+|---|---|---|
+| VCC | pin 4 (5 V) | |
+| GND | pin 14 (GND) | |
+| Trig | pin 16 (GPIO23) | 3.3 V pulse is enough |
+| Echo | pin 18 (GPIO24) **via divider** | Echo is a 5 V signal |
+
+Echo voltage divider (5 V → 3.3 V):
+
+```
+HC-SR04 Echo ──[ 1 kΩ ]──┬──► GPIO24 (pin 18)
+                         │
+                      [ 2 kΩ ]
+                         │
+                        GND
+```
+
+5 V × 2 kΩ / (1 kΩ + 2 kΩ) ≈ 3.33 V. Swapping the two resistors gives 1.67 V,
+which is too low to read reliably, so double-check which one goes to GND.
+
+### Water / rain sensor → Arduino Uno
+
+| Sensor pin | Arduino Uno |
+|---|---|
+| S | A0 |
+| + | 5V |
+| − | GND |
+
+### Arduino Uno → Raspberry Pi
+
+| Uno | Raspberry Pi | Note |
+|---|---|---|
+| USB-B port | any USB port | Shows up as `/dev/ttyACM0`, 115200 baud; also powers the Uno |
+
+The Uno's 5 V pins are never wired to the Pi's GPIO, so the Uno being a 5 V
+board is not a problem here.
+
+### ESP32 DevKit V1
+
+Only USB for now (blink test uses the on-board LED on GPIO2).
+
+## Planned (hardware not bought yet)
+
+Values are planned defaults from datasheets and seller listings. **Confirm them
+when the parts arrive** before wiring.
+
+### Extra I2C boards (all on pins 3 / 5, 3.3 V power)
+
+| Board | Planned address | Note |
+|---|---|---|
+| MLX90614 leaf thermometer | `0x5A` | Buy the 3.3 V version |
+| BME280 | `0x76` | `0x77` would clash with the BMP180 |
+| BH1750 | `0x23` | ADDR pin to GND |
+| ADS1115 (for MiCS-6814) | `0x48` | ADDR pin to GND |
+| ENS160 #1 / #2 | `0x52` / `0x53` | Set by the ADD pin |
+| AHT21 on both ENS160 boards | `0x38` / `0x38` | **Clash** – plan a TCA9548A multiplexer |
+
+### MiCS-6814 → ADS1115
+
+| MiCS-6814 | ADS1115 |
+|---|---|
+| RED | A0 |
+| OX | A1 |
+| NH3 | A2 |
+
+### Other planned Pi connections
+
+| Part | Pi connection | Note |
+|---|---|---|
+| Pi Camera Module 3 NoIR | CSI camera connector | |
+| USB webcam | USB | |
+| 7-in-1 RS485 soil probe | RS485-to-USB adapter → USB (`/dev/ttyUSB0`) | Probe needs its own 5–30 V (check label), Modbus RTU, usually 4800 baud |
+| HX711 DT / SCK | pin 29 (GPIO5) / pin 31 (GPIO6) | |
+| YF-S201 flow sensor pulse | pin 11 (GPIO17) **via 1k/2k divider** | |
+| Relay IN1 (solenoid valve) | pin 13 (GPIO27) | Valve on separate 12 V supply |
+| Relay IN2 (dosing pump) | pin 15 (GPIO22) | Pump on separate 12 V supply |
+| 4G module (A7670C / SIM7600) | USB | Needs its own 2 A-capable supply |
+| Piezo contact mic | preamp → USB sound card | Never directly to GPIO |
+
+### Planned ESP32 connections (Furrow Crawler)
+
+| Signal | ESP32 GPIO | Goes to |
+|---|---|---|
+| Left motor PWM | 25 | MDD10A PWM1 |
+| Left motor DIR | 26 | MDD10A DIR1 |
+| Right motor PWM | 32 | MDD10A PWM2 |
+| Right motor DIR | 33 | MDD10A DIR2 |
+| Left encoder A / B | 18 / 19 | Encoder outputs (3.3 V level!) |
+| Right encoder A / B | 16 / 17 | Encoder outputs (3.3 V level!) |
+| GND | GND | MDD10A GND (common ground) |
+
+NEMA17 + TMC2209 mast stepper, linear actuator and MG996R servos: pins not
+assigned yet. Servos must have their own 5–6 V supply.
