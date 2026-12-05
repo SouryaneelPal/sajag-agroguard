@@ -1,0 +1,64 @@
+# Continuous integration: checks every push and pull request to main.
+# Nothing here needs real hardware - sensors are faked in raspberry_pi/unit_tests.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: # lets you start it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, now-pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps don't need git credentials
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: raspberry_pi/requirements*.txt
+
+      # smbus2, pyserial, pynmea2 and gpiozero install fine on Ubuntu.
+      # lgpio (Pi-only) is skipped by the platform marker in requirements.txt.
+      - name: Install packages
+        run: python -m pip install -r raspberry_pi/requirements-dev.txt
+
+      - name: Compile every Python file (catches syntax errors)
+        run: find raspberry_pi -name "*.py" -print0 | xargs -0 python -m py_compile
+
+      - name: Lint with ruff
+        run: ruff check raspberry_pi --output-format=github
+
+      - name: Run hardware-free tests
+        run: pytest
+
+  firmware:
+    name: Arduino and ESP32 builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps don't need git credentials
+
+      - name: Set up arduino-cli and board cores
+        uses: ./.github/actions/setup-arduino-cores
+
+      - name: Compile all sketches
+        run: bash tools/compile_firmware.sh

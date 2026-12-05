@@ -1,0 +1,11 @@
+# Opens a pull request when a GitHub Action we use releases a new version,
+# including updating the pinned commit in setup-arduino-cores.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    # Wait a week after a new version is published, in case it turns out to be broken or malicious.
+    cooldown:
+      default-days: 7

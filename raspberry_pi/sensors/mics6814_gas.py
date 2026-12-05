@@ -1,4 +1,5 @@
-"""PLACEHOLDER - hardware not purchased yet. MiCS-6814 three-channel gas sensor read through an ADS1115 ADC (e-nose chamber 1)
+"""PLACEHOLDER - hardware not purchased yet.
+MiCS-6814 three-channel gas sensor read through an ADS1115 ADC (e-nose chamber 1).
 
 THIS MODULE DOES NOT TALK TO ANY HARDWARE AND RETURNS NO READINGS.
 It exists so the folder structure and the planned wiring are written down.

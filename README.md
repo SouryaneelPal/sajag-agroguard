@@ -1,5 +1,8 @@
 # Sajag AgroGuard
 
+[![CI](https://github.com/SouryaneelPal/sajag-agroguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SouryaneelPal/sajag-agroguard/actions/workflows/ci.yml)
+[![Firmware release](https://github.com/SouryaneelPal/sajag-agroguard/actions/workflows/release.yml/badge.svg)](https://github.com/SouryaneelPal/sajag-agroguard/actions/workflows/release.yml)
+
 Software and firmware for **Sajag AgroGuard**, Team **eYIC##2000**'s entry in the
 **e-Yantra Innovation Challenge (eYIC) 2026-27**, IIT Bombay.
 
@@ -56,13 +59,18 @@ raspberry_pi/
   data_logger.py       logs every connected sensor to a CSV file
   sensors/             one Python module per sensor (placeholders marked clearly)
   tests/               one runnable test per sensor, prints readings every second
+  unit_tests/          hardware-free pytest tests (run automatically by CI)
 arduino_uno/
   water_sensor_bridge/ Uno sketch: water sensor -> JSON lines over USB
 esp32_crawler/
   blink_test/          first ESP32 test (on-board LED)
   motor_control/       crawler motor pin plan and structure (TODO, motors not bought)
+tools/
+  compile_firmware.sh  compiles every sketch with arduino-cli (used by CI)
+.github/workflows/     CI and firmware release automation
 docs/
   wiring.md            pin tables for every sensor
+  ci_cd.md             how the automatic checks and releases work
   setup_guide.md       flash the SD card, SSH from a Mac, flash the boards
   hardware_status.md   what we have and what we still need to buy
 ```
@@ -91,6 +99,10 @@ Run one test at a time (Ctrl+C stops it):
 | Arduino Uno water sensor | `python tests/test_uno_serial_bridge.py` |
 | Placeholders (works without hardware) | `python tests/test_placeholders.py` |
 | All sensors to CSV | `python data_logger.py` (or `--once`, or `--interval 10`) |
+
+On a laptop (no hardware needed) you can run the automatic checks the same way CI does:
+`pip install -r raspberry_pi/requirements-dev.txt`, then `ruff check raspberry_pi` and `pytest`.
+See [docs/ci_cd.md](docs/ci_cd.md).
 
 Log files are saved in `raspberry_pi/logs/`. They are git-ignored, so field
 data never ends up on GitHub by accident.
@@ -127,6 +139,10 @@ open-source libraries and tools, and thank their authors:
 | [gpiozero](https://github.com/gpiozero/gpiozero) | HC-SR04 timing on GPIO | BSD-3-Clause |
 | [lgpio](https://abyz.me.uk/lg/) | GPIO back-end for gpiozero | Unlicense |
 | [PyYAML](https://github.com/yaml/pyyaml) | Reading `config.yaml` | MIT |
+| [pytest](https://pytest.org) | Hardware-free tests | MIT |
+| [Ruff](https://github.com/astral-sh/ruff) | Code checking | MIT |
+| [arduino-cli](https://github.com/arduino/arduino-cli) | Compiling firmware in CI | GPL-3.0 |
+| [GitHub Actions](https://docs.github.com/actions) (`actions/checkout`, `actions/setup-python`, `actions/cache`, `arduino/setup-arduino-cli`) | CI and releases | MIT |
 | [Arduino core](https://github.com/arduino/ArduinoCore-avr) / [Arduino-ESP32 core](https://github.com/espressif/arduino-esp32) | Uno and ESP32 firmware | LGPL-2.1 |
 
 The sensor register maps and compensation formulas come from the manufacturers'

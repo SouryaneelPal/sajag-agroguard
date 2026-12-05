@@ -53,19 +53,20 @@ volatile long rightEncoderCount = 0;
 unsigned long lastCommandTimeMilliseconds = 0;
 
 // Interrupts run on every rising edge of channel A; channel B tells the direction.
+// "count = count + 1" instead of "count++": newer C++ deprecates ++/-- on volatile variables.
 void IRAM_ATTR handleLeftEncoderPulse() {
   if (digitalRead(LEFT_ENCODER_B_PIN) == HIGH) {
-    leftEncoderCount++;
+    leftEncoderCount = leftEncoderCount + 1;
   } else {
-    leftEncoderCount--;
+    leftEncoderCount = leftEncoderCount - 1;
   }
 }
 
 void IRAM_ATTR handleRightEncoderPulse() {
   if (digitalRead(RIGHT_ENCODER_B_PIN) == HIGH) {
-    rightEncoderCount++;
+    rightEncoderCount = rightEncoderCount + 1;
   } else {
-    rightEncoderCount--;
+    rightEncoderCount = rightEncoderCount - 1;
   }
 }
 

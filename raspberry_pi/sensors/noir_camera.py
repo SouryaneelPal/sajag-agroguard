@@ -9,7 +9,8 @@ Planned wiring (Raspberry Pi 4 physical pin numbers):
     USB webcam              -> any Pi USB port (normal colour reference image)
     Software planned: picamera2 (Raspberry Pi Ltd) and OpenCV
 
-Why we need it: A NoIR camera with a blue filter sees near-infrared light; healthy leaves reflect much more NIR, which NDVI measures.
+Why we need it: A NoIR camera with a blue filter sees near-infrared light; healthy leaves
+reflect much more NIR, which NDVI measures.
 Planned output: file paths of a NoIR image, an RGB image and a computed NDVI image
 """
 
