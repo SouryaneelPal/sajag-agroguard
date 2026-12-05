@@ -3,5 +3,7 @@ smbus2>=0.4.3        # I2C access for the HW-290 (MPU-6050, BMP180, HMC5883L)
 pyserial>=3.5        # UART / USB serial for the GPS and the Arduino Uno
 pynmea2>=1.19        # parses NMEA sentences from the NEO-6M GPS
 gpiozero>=2.0        # GPIO access for the HC-SR04 ultrasonic sensor
-lgpio>=0.2.2.0       # GPIO back-end used by gpiozero on current Raspberry Pi OS
+# lgpio is the GPIO back-end for gpiozero on Raspberry Pi OS. It only builds on the
+# Pi's ARM processor, so the marker skips it on laptops and on GitHub's CI servers.
+lgpio>=0.2.2.0 ; platform_machine == "aarch64" or platform_machine == "armv7l"
 PyYAML>=6.0          # reads config.yaml
