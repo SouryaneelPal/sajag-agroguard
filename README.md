@@ -1,6 +1,134 @@
 # Sajag AgroGuard
 
-Software and firmware for **Sajag AgroGuard**, Team eYIC##2000's entry in the
-e-Yantra Innovation Challenge (eYIC) 2026-27, IIT Bombay.
+Software and firmware for **Sajag AgroGuard**, Team **eYIC##2000**'s entry in the
+**e-Yantra Innovation Challenge (eYIC) 2026-27**, IIT Bombay.
 
-Full documentation is being written.
+> **Status:** early development. The drivers for the sensors we own are written
+> but **have not yet been tested on the hardware**. Sensors we have not bought
+> yet are placeholders that deliberately return no readings.
+
+## What is AgroGuard?
+
+AgroGuard is a **Smart Pod** full of sensors, carried by a narrow rubber-tracked
+robot called the **Furrow Crawler**. The crawler drives along the furrow between
+crop rows, so it can check plants and soil without trampling the crop.
+
+| Phase | What it does |
+|---|---|
+| **Phase 0** – before sowing | Tests the soil (N, P, K, pH, EC, moisture, temperature) and recommends crops. |
+| **Phase 1** – growing season | Looks for early signs of crop stress with a NoIR camera (NDVI), an infrared leaf thermometer (CWSI), a two-chamber "electronic nose" and a contact microphone on the stem. |
+| **Phase 1.5** – care | Waters and fertilises automatically using a solenoid valve, dosing pump and flow sensor. |
+| **Alerts** | Sends farmers SMS messages in their own language through a 4G module. |
+
+## Team
+
+| Name | Role |
+|---|---|
+| Souryaneel Pal | Team lead |
+| Divyanka Shah | Team member |
+| Surashri Banerjee | Team member |
+| Suryansh Khanna | Team member |
+| Dr. Aruna M. | Mentor |
+
+## Hardware status
+
+| Part | Status | Code |
+|---|---|---|
+| Raspberry Pi 4 Model B 8 GB | ✅ Have | `raspberry_pi/` |
+| HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | ✅ Have | `sensors/hw290_motion.py` |
+| u-blox NEO-6M GPS | ✅ Have | `sensors/gps_neo6m.py` |
+| HC-SR04 ultrasonic | ✅ Have | `sensors/ultrasonic_hcsr04.py` |
+| Water / rain sensor + Arduino Uno | ✅ Have | `arduino_uno/`, `sensors/uno_serial_bridge.py` |
+| ESP32 DevKit V1 | ✅ Have | `esp32_crawler/blink_test/` |
+| MLX90614, NoIR camera + webcam, RS485 soil probe, pH kit, BME280, BH1750, MiCS-6814 + ADS1115, 2x ENS160 + AHT21, piezo mic, HX711 + load cell, YF-S201, 4G module | 🛒 To buy | placeholders in `sensors/` |
+| Gearmotors + encoders, Cytron MDD10A | 🛒 To buy | `esp32_crawler/motor_control/` (skeleton) |
+| NEMA17 + TMC2209, linear actuator, MG996R servos, solenoid valve, dosing pump, relay | 🛒 To buy | planned |
+
+There is a full list in [docs/hardware_status.md](docs/hardware_status.md).
+
+## Folder guide
+
+```
+raspberry_pi/
+  config.yaml          all pins, I2C addresses, serial ports and the log interval
+  requirements.txt     Python packages
+  setup_pi.sh          one-time Pi setup (I2C, serial, packages, venv)
+  data_logger.py       logs every connected sensor to a CSV file
+  sensors/             one Python module per sensor (placeholders marked clearly)
+  tests/               one runnable test per sensor, prints readings every second
+arduino_uno/
+  water_sensor_bridge/ Uno sketch: water sensor -> JSON lines over USB
+esp32_crawler/
+  blink_test/          first ESP32 test (on-board LED)
+  motor_control/       crawler motor pin plan and structure (TODO, motors not bought)
+docs/
+  wiring.md            pin tables for every sensor
+  setup_guide.md       flash the SD card, SSH from a Mac, flash the boards
+  hardware_status.md   what we have and what we still need to buy
+```
+
+## Quick start (on the Raspberry Pi)
+
+The step-by-step version, starting from a blank SD card, is in [docs/setup_guide.md](docs/setup_guide.md).
+
+```bash
+ssh <your-username>@agroguard.local
+cd ~/sajag-agroguard/raspberry_pi
+bash setup_pi.sh && sudo reboot          # first time only
+
+# every time you log in:
+cd ~/sajag-agroguard/raspberry_pi
+source ~/agroguard-venv/bin/activate
+```
+
+Run one test at a time (Ctrl+C stops it):
+
+| Sensor | Command |
+|---|---|
+| HW-290 motion / pressure / compass | `python tests/test_hw290_motion.py` |
+| HC-SR04 distance | `python tests/test_ultrasonic_hcsr04.py` |
+| NEO-6M GPS | `python tests/test_gps_neo6m.py` |
+| Arduino Uno water sensor | `python tests/test_uno_serial_bridge.py` |
+| Placeholders (works without hardware) | `python tests/test_placeholders.py` |
+| All sensors to CSV | `python data_logger.py` (or `--once`, or `--interval 10`) |
+
+Log files are saved in `raspberry_pi/logs/`. They are git-ignored, so field
+data never ends up on GitHub by accident.
+
+## Safety
+
+- **The Raspberry Pi's GPIO pins are 3.3 V only.** Putting 5 V on any GPIO pin
+  can permanently damage the Pi. The 5 V pins (2 and 4) are power outputs only.
+- **HC-SR04 Echo must go through the voltage divider** (1 kΩ from Echo to GPIO24,
+  2 kΩ from GPIO24 to GND). Echo outputs 5 V. Never connect it directly.
+- The Arduino Uno is a 5 V board. Only connect it to the Pi by **USB**, never
+  pin-to-pin, unless you use a level shifter.
+- The ESP32 is also 3.3 V only. Motor encoders powered from 5 V need dividers too.
+- **Power the Pi with a good 5 V 3 A USB-C supply** (the official one is best).
+  Weak supplies cause random crashes and SD card corruption. A lightning-bolt
+  icon or "under-voltage" in `dmesg` means the supply is too weak.
+- **Turn the power off before changing any wiring.**
+- Motors, servos, the valve, the pump and the 4G module must have **their own power
+  supplies**, never the Pi's 5 V pin. They all need a common ground.
+- Shut down with `sudo shutdown -h now` before unplugging the Pi.
+- Never commit passwords, phone numbers, SIM PINs or API keys. Put them in a
+  `.env` file on the Pi (copy `.env.example`). `.env` is git-ignored.
+
+## Libraries and credits
+
+All code in this repository was written for this project. We use these
+open-source libraries and tools, and thank their authors:
+
+| Library / tool | Used for | Licence |
+|---|---|---|
+| [smbus2](https://github.com/kplindegaard/smbus2) | I2C access | MIT |
+| [pySerial](https://github.com/pyserial/pyserial) | Serial ports (GPS, Arduino) | BSD-3-Clause |
+| [pynmea2](https://github.com/Knio/pynmea2) | Parsing GPS NMEA sentences | MIT |
+| [gpiozero](https://github.com/gpiozero/gpiozero) | HC-SR04 timing on GPIO | BSD-3-Clause |
+| [lgpio](https://abyz.me.uk/lg/) | GPIO back-end for gpiozero | Unlicense |
+| [PyYAML](https://github.com/yaml/pyyaml) | Reading `config.yaml` | MIT |
+| [Arduino core](https://github.com/arduino/ArduinoCore-avr) / [Arduino-ESP32 core](https://github.com/espressif/arduino-esp32) | Uno and ESP32 firmware | LGPL-2.1 |
+
+The sensor register maps and compensation formulas come from the manufacturers'
+datasheets: InvenSense MPU-6000/MPU-6050 Register Map, Bosch Sensortec BMP180
+datasheet, and the Honeywell HMC5883L datasheet.
