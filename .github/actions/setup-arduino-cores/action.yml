@@ -1,0 +1,38 @@
+# Reusable step: installs arduino-cli plus the Uno (AVR) and ESP32 board cores.
+# The cores are cached, so only the first run (or a version change) downloads them.
+name: Set up Arduino cores
+description: Install arduino-cli with pinned arduino:avr and esp32:esp32 cores (cached)
+
+inputs:
+  avr-core-version:
+    description: Version of the arduino:avr core (Arduino Uno)
+    default: "1.8.8"
+  esp32-core-version:
+    description: Version of the esp32:esp32 core (ESP32 DevKit V1)
+    default: "3.3.13"
+
+runs:
+  using: composite
+  steps:
+    - name: Install arduino-cli
+      uses: arduino/setup-arduino-cli@v2
+
+    - name: Restore cached board cores
+      uses: actions/cache@v4
+      with:
+        path: ~/.arduino15
+        # Changing a version above changes the key, which triggers a fresh download.
+        key: arduino-cores-${{ runner.os }}-avr-${{ inputs.avr-core-version }}-esp32-${{ inputs.esp32-core-version }}
+
+    - name: Install board cores
+      shell: bash
+      env:
+        ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        AVR_CORE_VERSION: ${{ inputs.avr-core-version }}
+        ESP32_CORE_VERSION: ${{ inputs.esp32-core-version }}
+      run: |
+        arduino-cli core update-index
+        # Already-installed versions (from the cache) are skipped quickly.
+        arduino-cli core install "arduino:avr@${AVR_CORE_VERSION}"
+        arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"
+        arduino-cli core list
