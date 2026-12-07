@@ -6,15 +6,15 @@ and recorded the result.
 
 ## Have now
 
-| Part | Connected to | Code |
-|---|---|---|
-| Raspberry Pi 4 Model B 8 GB | — (main computer, hostname `agroguard`) | `raspberry_pi/` |
-| HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` |
-| u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` |
-| HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` |
-| Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` |
-| Arduino Uno | Pi USB `/dev/ttyACM0` | `sensors/uno_serial_bridge.py` |
-| ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` |
+| Part | Connected to | Code | Status |
+|---|---|---|---|
+| Raspberry Pi 4 Model B 8 GB | — (main computer, hostname `agroguard`) | `raspberry_pi/` | Running headless, SSH works |
+| HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` | Not wired yet: header pins need soldering |
+| u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 7 Dec 2026: data link OK, no fix indoors yet; outdoor fix test pending |
+| HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Not tested yet |
+| Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Not tested yet |
+| Arduino Uno | Pi USB `/dev/ttyACM0` | `sensors/uno_serial_bridge.py` | Not tested yet |
+| ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## To buy
 
