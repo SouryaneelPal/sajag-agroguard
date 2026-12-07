@@ -4,8 +4,11 @@ Wiring: GPS VCC->pin 2 (5 V), GND->pin 6, GPS TX->pin 10 (GPIO15 RXD), GPS RX->p
 Run from the raspberry_pi/ folder with the venv active:
     python tests/test_gps_neo6m.py
 
-If "sentences received" stays at 0, the wiring or serial setup is wrong.
-If sentences arrive but there is no fix, take the antenna outdoors and wait.
+Example output without a fix:
+    No fix yet | satellites in view: 3 | in use: 0 | sentences: 120
+If "sentences" stays at 0, the wiring or serial setup is wrong.
+If sentences arrive but "satellites in view" stays at 0, the antenna cannot see
+the sky: take it outdoors, ceramic side up, and wait (first fix can take 5-15 minutes).
 """
 
 import sys
@@ -14,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sensors.common import SensorNotFoundError, load_config  # noqa: E402
-from sensors.gps_neo6m import GPSNeo6M  # noqa: E402
+from sensors.gps_neo6m import GPSNeo6M, format_status_line  # noqa: E402
 
 
 def main() -> None:
@@ -31,17 +34,8 @@ def main() -> None:
         while True:
             # update() itself waits about one second, so no extra sleep is needed.
             fix = gps_receiver.update(time_budget_seconds=1.0)
-            if fix.has_fix:
-                print(
-                    f"FIX  lat={fix.latitude_in_degrees:.6f}  lon={fix.longitude_in_degrees:.6f}  "
-                    f"alt={fix.altitude_in_metres} m  satellites={fix.number_of_satellites}  "
-                    f"speed={fix.speed_in_kilometres_per_hour} km/h  UTC={fix.utc_time_text}"
-                )
-            else:
-                print(
-                    f"No fix yet (satellites in use: {fix.number_of_satellites}, "
-                    f"sentences received: {gps_receiver.sentences_received})"
-                )
+            # The wording lives in the driver so the unit tests can check it too.
+            print(format_status_line(fix, gps_receiver.sentences_received))
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
