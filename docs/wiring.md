@@ -48,7 +48,7 @@ of `1e`, your board has a QMC5883L clone compass, which needs a different driver
 
 ### NEO-6M GPS (GY-GPS6MV2)
 
-This is exactly the wiring we used for the GPS test on 7 Dec 2026 (data link worked both ways).
+This is exactly the wiring we used for the GPS test on 8 Dec 2026 (data link worked both ways).
 
 | GPS pin | Raspberry Pi | Note |
 |---|---|---|
