@@ -36,3 +36,7 @@ build/
 # ---------- Editors ----------
 .vscode/
 .idea/
+
+# ---------- Local databases ----------
+*.db
+*.sqlite*
