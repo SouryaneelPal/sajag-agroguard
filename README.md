@@ -112,7 +112,7 @@ data never ends up on GitHub by accident.
 - **The Raspberry Pi's GPIO pins are 3.3 V only.** Putting 5 V on any GPIO pin
   can permanently damage the Pi. The 5 V pins (2 and 4) are power outputs only.
 - **HC-SR04 Echo must go through the voltage divider** (1 kΩ from Echo to GPIO24,
-  2 kΩ from GPIO24 to GND). Echo outputs 5 V. Never connect it directly.
+  2.2 kΩ from GPIO24 to GND, ≈3.4 V at the GPIO). Echo outputs 5 V. Never connect it directly.
 - The Arduino Uno is a 5 V board. Only connect it to the Pi by **USB**, never
   pin-to-pin, unless you use a level shifter.
 - The ESP32 is also 3.3 V only. Motor encoders powered from 5 V need dividers too.

@@ -1,7 +1,8 @@
 """Live test for the HC-SR04 ultrasonic sensor. Prints distance every second; Ctrl+C to stop.
 
 Wiring: VCC->pin 4 (5 V), GND->pin 14, Trig->pin 16 (GPIO23),
-        Echo->1k/2k voltage divider->pin 18 (GPIO24). NEVER connect Echo directly.
+        Echo->1 kOhm + 2.2 kOhm voltage divider (about 3.4 V at the GPIO)->pin 18 (GPIO24).
+        NEVER connect Echo directly.
 Run from the raspberry_pi/ folder with the venv active:
     python tests/test_ultrasonic_hcsr04.py
 

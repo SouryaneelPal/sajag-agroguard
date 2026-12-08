@@ -25,7 +25,7 @@ gps_neo6m:
 
 ultrasonic_hcsr04:
   trigger_gpio: 23                 # physical pin 16
-  echo_gpio: 24                    # physical pin 18 - through 1k/2k divider!
+  echo_gpio: 24                    # physical pin 18 - through 1k + 2.2k divider (about 3.4 V at the GPIO)!
   maximum_distance_metres: 4.0
 
 uno_serial_bridge:

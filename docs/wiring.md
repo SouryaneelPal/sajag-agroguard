@@ -77,12 +77,13 @@ Echo voltage divider (5 V → 3.3 V):
 ```
 HC-SR04 Echo ──[ 1 kΩ ]──┬──► GPIO24 (pin 18)
                          │
-                      [ 2 kΩ ]
+                     [ 2.2 kΩ ]
                          │
                         GND
 ```
 
-5 V × 2 kΩ / (1 kΩ + 2 kΩ) ≈ 3.33 V. Swapping the two resistors gives 1.67 V,
+1 kΩ + 2.2 kΩ (≈3.4 V at the GPIO): 5 V × 2.2 kΩ / (1 kΩ + 2.2 kΩ) ≈ 3.4 V.
+Swapping the two resistors gives about 1.6 V,
 which is too low to read reliably, so double-check which one goes to GND.
 
 ### Water / rain sensor → Arduino Uno
