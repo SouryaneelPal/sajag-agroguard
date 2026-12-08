@@ -11,10 +11,43 @@ and recorded the result.
 | Raspberry Pi 4 Model B 8 GB | — (main computer, hostname `agroguard`) | `raspberry_pi/` | Running headless, SSH works |
 | HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` | Not wired yet: header pins need soldering |
 | u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 8 Dec 2026: data link OK, no fix indoors yet; outdoor fix test pending |
-| HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Not tested yet |
+| HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Not tested yet |
 | Arduino Uno | Pi USB `/dev/ttyACM0` | `sensors/uno_serial_bridge.py` | Not tested yet |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
+
+## HC-SR04 test notes (8 Dec 2026)
+
+Wiring used:
+
+| HC-SR04 pin | Raspberry Pi |
+|---|---|
+| VCC | pin 4 (5 V) |
+| GND | pin 14 (GND) |
+| Trig | pin 16 (GPIO23) |
+| Echo | pin 18 (GPIO24) through a 1 kΩ + 2.2 kΩ divider (≈3.4 V at the GPIO) |
+
+First run (`tests/test_ultrasonic_hcsr04.py`, 20 seconds): 20 readings, all
+36.2–36.3 cm, no missed echoes.
+
+Wall accuracy check: sensor facing a wall, 10 seconds per round, one reading
+every 0.5 s (19 readings per round, no missed echoes in any round).
+
+| Round | Reference distance | Average | Min | Max | Difference (average − reference) |
+|---|---|---|---|---|---|
+| 1 | 29.5 cm (ruler) | 29.50 cm | 29.5 cm | 29.5 cm | +0.00 cm |
+| 2 | 21.0 cm (ruler) | 21.10 cm | 21.1 cm | 21.1 cm | +0.10 cm |
+| 3 | ~15.6 cm (calculator used as the ruler) | 15.75 cm | 15.5 cm | 15.9 cm | +0.15 cm |
+
+- All three rounds were within our 1 cm target.
+- Round 3 used a calculator (~15.6 cm long) as the ruler, so its reference
+  distance is less exact than rounds 1 and 2.
+- Known small limit: in round 3 the reading switched between 15.5 and 15.9 cm.
+  gpiozero times the echo in software, and Linux can be a few tens of microseconds late,
+  which shows up as a few millimetres. Using the pigpio pin factory could
+  improve this later.
+- The HC-SR04 cannot measure closer than about 2 cm, and readings get jumpy if
+  it is not facing the surface straight on.
 
 ## To buy
 
