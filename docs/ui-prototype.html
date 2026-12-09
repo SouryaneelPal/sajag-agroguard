@@ -1,116 +1,1153 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Sajag App UI</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Sans+Tamil:wght@400;700&display=swap">
+<title>Sajag AgroGuard — Field & KVK Console</title>
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#EFEADB;--fg:#17240F;--mut:#5B6753;--card:#fff;--ln:#D9D2BC}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14180F;--fg:#ECEFE4;--mut:#A9B39C;--card:#1E2418;--ln:#343C2A}}
-:root[data-theme="dark"]{--bg:#14180F;--fg:#ECEFE4;--mut:#A9B39C;--card:#1E2418;--ln:#343C2A}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 'Noto Sans',sans-serif;padding:14px}
-body[data-l=hi]{font-family:'Noto Sans Devanagari','Noto Sans',sans-serif}body[data-l=ta]{font-family:'Noto Sans Tamil','Noto Sans',sans-serif}
-h1{font-size:22px;margin:4px 0}h3{font-size:14px;margin:0 0 6px}.mut{color:var(--mut)}
-.wrap{max-width:980px;margin:auto;display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
-.ctl{flex:1;min-width:250px;background:var(--card);border:1.5px solid var(--ln);border-radius:14px;padding:14px}
-.ctl .r{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
-.ctl button{min-height:40px;padding:0 12px;border-radius:10px;border:2px solid var(--fg);background:transparent;color:var(--fg);font:700 13px inherit;font-family:inherit;cursor:pointer}
-.ctl button.on{background:#1B7F3B;border-color:#1B7F3B;color:#fff}
-.note{font-size:13px;color:var(--mut);border-top:1px solid var(--ln);padding-top:8px;margin-top:6px}
-.phone{width:390px;max-width:100%;flex:none;background:#FAF7F0;color:#17240F;border:9px solid #17240F;border-radius:34px;overflow:hidden;display:flex;flex-direction:column;height:760px}
-.chips{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;background:#3B2F24;color:#fff;font-size:11.5px}
-.chips span{padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.18)}.chips .w{background:#F2B705;color:#1C1A00;font-weight:700}.chips .g{background:#1B7F3B}
-.scr{flex:1;overflow:auto;padding:12px}
-.tabs{display:flex;background:#fff;border-top:1.5px solid #E3DCCB}
-.tabs button{flex:1;background:none;border:none;min-height:60px;font:700 11.5px inherit;font-family:inherit;color:#5B6753;padding:4px 2px}
-.tabs button.on{color:#1B7F3B;box-shadow:inset 0 3px 0 #1B7F3B}
-.hero{border-radius:18px;padding:16px;margin-bottom:12px;text-align:center}
-.hero.ok{background:#E2F4E5}.hero.wa{background:#FFF0D2}.hero.ba{background:#FCE4E2}
-.st{font-size:26px;font-weight:700}.hero.ok .st{color:#1B7F3B}.hero.wa .st{color:#B8720A}.hero.ba .st{color:#B3261E}
-.ln{font-size:17px;margin:6px 0}
-.card{background:#fff;border:1.5px solid #E3DCCB;border-radius:14px;padding:12px;margin-bottom:10px}
-.btn{display:block;width:100%;min-height:56px;border:2px solid #1B7F3B;border-radius:14px;background:#1B7F3B;color:#fff;font:700 18px inherit;font-family:inherit;margin-top:8px;cursor:pointer}
-.btn.o{background:#fff;color:#17240F;border-color:#17240F}.btn.d{background:#B3261E;border-color:#B3261E}.btn:disabled{opacity:.45}
-.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-weight:700;font-size:12px}.tag.ok{background:#1B7F3B;color:#fff}.tag.wa{background:#F2B705;color:#1C1A00}.tag.ba{background:#B3261E;color:#fff}.tag.in{background:#E3DCCB;color:#5B6753}
-.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.z{aspect-ratio:1;border-radius:8px;border:2px solid;font:700 11px inherit;font-family:inherit;display:grid;place-items:center;cursor:pointer;color:#17240F}
-.z.ok{background:#E2F4E5;border-color:#1B7F3B}.z.wa{background:#FFF0D2;border-color:#B8720A}.z.ba{background:#FCE4E2;border-color:#B3261E}.z.sel{outline:3px solid #17240F}
-.row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #EFE9D6;font-size:13.5px}.row:first-child{border-top:none}
-.mono{font-family:ui-monospace,monospace;font-size:11px;color:#5B6753;word-break:break-all}
-.sheet{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}.sheet .b{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:14px;max-height:92%;overflow:auto}
-.pf{position:relative}.sms{background:#E8F0FF;border-radius:12px;padding:8px 10px;margin:6px 0;font-size:13px}.sms.f{background:#E2F4E5;margin-left:30px}
-.pots{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.pot{aspect-ratio:1;border-radius:6px;border:1.5px solid #B9B196;background:#fff;font:700 10.5px inherit;font-family:inherit;cursor:pointer}.pot.d{background:#1B7F3B;color:#fff;border-color:#1B7F3B}
-.tg{display:flex;gap:6px;flex-wrap:wrap}.tg button{min-height:44px;padding:0 12px;border-radius:10px;border:2px solid #17240F;background:#fff;font:700 14px inherit;font-family:inherit}.tg button.on{background:#17240F;color:#fff}
-</style></head><body><h1>Sajag app: UI design prototype</h1>
-<p class="mut" style="margin:0 0 12px">Interactive. Pick a role, switch off the signal, approve a dose, then check the audit log. Use the panel on the left to explore.</p>
-<div class="wrap"><div class="ctl" id="ctl"></div><div class="phone pf" id="ph"></div></div>
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  src: url('./fonts/NotoSansDevanagari-Regular.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans Tamil';
+  src: url('./fonts/NotoSansTamil-Regular.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #EFEADB;
+  --fg: #17240F;
+  --mut: #5B6753;
+  --card: #FFFFFF;
+  --ln: #D9D2BC;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); max-width: 100%; overflow-x: hidden; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14180F;
+    --fg: #ECEFE4;
+    --mut: #A9B39C;
+    --card: #1E2418;
+    --ln: #343C2A;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14180F;
+  --fg: #ECEFE4;
+  --mut: #A9B39C;
+  --card: #1E2418;
+  --ln: #343C2A;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  padding: 12px;
+}
+body[data-l="hi"] { font-family: 'Noto Sans Devanagari', system-ui, sans-serif; }
+body[data-l="ta"] { font-family: 'Noto Sans Tamil', system-ui, sans-serif; }
+h1 { font-size: 21px; margin: 2px 0 4px; }
+h3 { font-size: 14px; margin: 0 0 6px; }
+.mut { color: var(--mut); }
+.wrap {
+  max-width: 1200px;
+  margin: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.ctl {
+  flex: 1 1 280px;
+  max-width: 100%;
+  background: var(--card);
+  border: 1.5px solid var(--ln);
+  border-radius: 14px;
+  padding: 14px;
+}
+.ctl .r { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.ctl button {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 2px solid var(--fg);
+  background: transparent;
+  color: var(--fg);
+  font: 700 13px inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.ctl button.on { background: #1B7F3B; border-color: #1B7F3B; color: #fff; }
+.note { font-size: 13px; color: var(--mut); border-top: 1px solid var(--ln); padding-top: 8px; margin-top: 8px; }
+.phone {
+  width: 390px;
+  max-width: 100%;
+  flex: none;
+  background: #FAF7F0;
+  color: #17240F;
+  border: 8px solid #17240F;
+  border-radius: 32px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 780px;
+}
+@media (min-width: 980px) {
+  .ctl { flex: 0 0 330px; }
+  .phone.desktop-wide { width: 100%; max-width: 780px; flex: 1 1 560px; border-radius: 22px; }
+}
+@media (max-width: 430px) {
+  body { padding: 6px; }
+  .phone { width: 100%; border-width: 4px; border-radius: 22px; height: 740px; }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  background: #3B2F24;
+  color: #fff;
+  font-size: 11.5px;
+}
+.chips span { padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.18); }
+.chips .w { background: #F2B705; color: #1C1A00; font-weight: 700; }
+.chips .g { background: #1B7F3B; color: #fff; font-weight: 700; }
+.chips .b { background: #B3261E; color: #fff; font-weight: 700; }
+.scr { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px; }
+.tabs { display: flex; background: #fff; border-top: 1.5px solid #E3DCCB; }
+.tabs button {
+  flex: 1;
+  background: none;
+  border: none;
+  min-height: 58px;
+  font: 700 11.5px inherit;
+  font-family: inherit;
+  color: #5B6753;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.tabs button.on { color: #1B7F3B; box-shadow: inset 0 3px 0 #1B7F3B; }
+.hero { border-radius: 18px; padding: 14px; margin-bottom: 10px; text-align: center; }
+.hero.ok { background: #E2F4E5; }
+.hero.wa { background: #FFF0D2; }
+.hero.ba { background: #FCE4E2; }
+.st { font-size: 24px; font-weight: 700; }
+.hero.ok .st { color: #1B7F3B; }
+.hero.wa .st { color: #B8720A; }
+.hero.ba .st { color: #B3261E; }
+.ln { font-size: 16.5px; margin: 6px 0; }
+.card {
+  background: #fff;
+  border: 1.5px solid #E3DCCB;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.btn {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  border: 2px solid #1B7F3B;
+  border-radius: 14px;
+  background: #1B7F3B;
+  color: #fff;
+  font: 700 17px inherit;
+  font-family: inherit;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.btn.o { background: #fff; color: #17240F; border-color: #17240F; }
+.btn.d { background: #B3261E; border-color: #B3261E; color: #fff; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.tag.ok { background: #1B7F3B; color: #fff; }
+.tag.wa { background: #F2B705; color: #1C1A00; }
+.tag.ba { background: #B3261E; color: #fff; }
+.tag.in { background: #E3DCCB; color: #5B6753; }
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.z {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid;
+  font: 700 10.5px inherit;
+  font-family: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: #17240F;
+}
+.z.ok { background: #E2F4E5; border-color: #1B7F3B; }
+.z.wa { background: #FFF0D2; border-color: #B8720A; }
+.z.ba { background: #FCE4E2; border-color: #B3261E; }
+.z.sel { outline: 3px solid #17240F; }
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid #EFE9D6;
+  font-size: 13.5px;
+}
+.row:first-child { border-top: none; }
+.mono { font-family: ui-monospace, monospace; font-size: 11px; color: #5B6753; word-break: break-all; }
+.sheet {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,.48);
+  display: flex;
+  align-items: flex-end;
+  z-index: 5;
+}
+.sheet .b {
+  background: #fff;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+  padding: 14px;
+  max-height: 92%;
+  overflow-y: auto;
+}
+.pf { position: relative; }
+.sms { background: #E8F0FF; border-radius: 12px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+.sms.f { background: #E2F4E5; margin-left: 24px; }
+.sms.b { background: #FCE4E2; border: 1px solid #B3261E; }
+.pots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.pot {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid #B9B196;
+  background: #fff;
+  font: 700 10px inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pot.d { background: #1B7F3B; color: #fff; border-color: #1B7F3B; }
+.tg { display: flex; gap: 6px; flex-wrap: wrap; }
+.tg button {
+  min-height: 44px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 2px solid #17240F;
+  background: #fff;
+  color: #17240F;
+  font: 700 13px inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.tg button.on { background: #17240F; color: #fff; }
+.locked-entry {
+  background: #F4F1E6;
+  border: 1px solid #D9D2BC;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+</style>
+</head>
+<body>
+<h1>Sajag AgroGuard — Field & KVK Console</h1>
+<p class="mut" style="margin:0 0 10px">Interactive prototype wired to Raspberry Pi FastAPI. Switch roles, test KVK cap blocks, queue offline SMS, and inspect the SHA-256 audit chain.</p>
+<div class="wrap">
+  <div class="ctl" id="ctl"></div>
+  <div class="phone pf" id="ph"></div>
+</div>
 <script>
-const $=s=>document.querySelector(s);
-const T={en:{ok:'All good',wa:'Keep watch',ba:'Act now',ap:'Approve',nn:'Not now',kv:'Ask KVK',h:'Home',m:'Map',d:'Doses',s:'Soil',me:'Me',a1:'Zone 7 is thirsty. Give about 300 litres.',a2:'The valve will run about 82 minutes.'},
-hi:{ok:'सब ठीक है',wa:'नज़र रखें',ba:'अभी करें',ap:'मंज़ूर करें',nn:'अभी नहीं',kv:'KVK से पूछें',h:'होम',m:'नक्शा',d:'खुराक',s:'मिट्टी',me:'मेरा',a1:'ज़ोन 7 को पानी चाहिए। लगभग 300 लीटर दें।',a2:'वाल्व लगभग 82 मिनट चलेगा।'},
-ta:{ok:'எல்லாம் நலம்',wa:'கவனமாக இருங்கள்',ba:'இப்போதே செய்யுங்கள்',ap:'ஒப்புதல்',nn:'இப்போது வேண்டாம்',kv:'KVK-விடம் கேளுங்கள்',h:'முகப்பு',m:'வரைபடம்',d:'அளவு',s:'மண்',me:'நான்',a1:'மண்டலம் 7-க்கு தண்ணீர் தேவை. சுமார் 300 லிட்டர் கொடுங்கள்.',a2:'வால்வு சுமார் 82 நிமிடங்கள் இயங்கும்.'}};
-const H=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);return (a>>>0).toString(16).padStart(8,'0')};
-const zs=Array(24).fill('ok');[2,9,14,20].forEach(i=>zs[i]='wa');zs[6]='ba';
-const NOTES={home:'Home shows ONE state and ONE action. Approve opens a safety sheet; nothing runs from a single tap.',map:'24 zones. Colour + word + number, never colour alone. A zone only becomes Act when two senses agree or the same signal repeats on the next scan.',doses:'Every dose shows its KVK limit. Stop is always one tap away.',soil:'Plain-words soil advice. Low confidence falls back to "check with KVK".',me:'DPDP Act, 2023: consent, who sees what, and download or delete my data.',farms:'FPO view: one pod, many farms. Approvals wait per farm.',queue:'SMS outbox and cloud sync both keep working with no signal and retry later.',pod:'Hardware swap: Mock or Real per device. If real hardware is missing, the app falls back to the mock and says so.',review:'KVK reviews "check with KVK" cases and can only lower a dose, never raise it past the cap.',caps:'Hard dose caps. Changing a cap is logged and takes effect only after saving.',audit:'Append-only. Each entry carries the previous entry\'s hash, so edits break the chain.',trial:'Blinded: scorers see pot codes only, never the group or the pod\'s result. Saved scores cannot be edited, only corrected by a new entry.'};
-let S0={role:'Farmer',tab:'home',lang:'en',off:false,mock:{sms:1,sens:1,crawl:1},sel:6,dose:{st:'proposed'},sms:[{f:0,t:'Sajag: Zone 7 likely thirsty (78% sure). Apx 300 L. Reply 1 to approve, 2 for KVK check.'}],pend:0,aud:[],caps:{water:350,urea:90},cons:{kvk:1,fpo:1,sh:0},pots:{},potSel:null,saved:'just now',toast:''};
-let S=S0;try{const x=localStorage.getItem('sajag');if(x)S=Object.assign({},S0,JSON.parse(x))}catch(e){}
-function save(){try{localStorage.setItem('sajag',JSON.stringify(S))}catch(e){}S.saved=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
-function log(who,act){const p=S.aud.length?S.aud[S.aud.length-1].h:'0000';const t=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});S.aud.push({t,who,act,p,h:H(p+t+who+act)})}
-if(!S.aud.length){log('system','Pod started, mock sensors on');log('system','Zone 7 flagged Watch (heat)');log('system','Zone 7 promoted to Act: heat + soil agree');save()}
-const t=k=>(T[S.lang]||T.en)[k]||T.en[k];
-const tag=(k,x)=>`<span class="tag ${k}">${{ok:'✓',wa:'!',ba:'✕',in:'•'}[k]} ${x||t(k)}</span>`;
-const ROLES={Farmer:[['home','h'],['map','m'],['doses','d'],['soil','s'],['me','me']],FPO:[['farms','Farms'],['queue','Queue'],['pod','Pod'],['me','Privacy']],KVK:[['review','Review'],['caps','Caps'],['audit','Audit'],['trial','Trial']]};
-function chips(){const m=S.mock.sms&&S.mock.sens&&S.mock.crawl;return `<div class="chips"><span class="${S.off?'w':'g'}">${S.off?'No signal: working offline':'Signal OK'}</span><span>Saved ${S.saved}</span>${S.pend?`<span class="w">${S.pend} waiting to send</span>`:''}<span class="${m?'w':''}">${m?'Mock hardware':'Real hardware'}</span><span>${S.role}</span></div>`}
-function hero(k,l1,l2,btns){return `<div class="hero ${k}"><div class="st">${t(k)}</div><div class="ln">${l1}</div>${l2?`<div class="ln mut" style="font-size:14px">${l2}</div>`:''}${btns||''}</div>`}
-function safety(){return `<div class="card"><h3>Safety checks</h3>${[['Two senses agree (heat + soil)',1],['Confidence 78% (needs 60% or more)',1],['300 L is within the KVK limit of '+S.caps.water+' L',300<=S.caps.water],['Your number is on the farm whitelist',1]].map(c=>`<div class="row"><span>${c[0]}</span>${tag(c[1]?'ok':'ba',c[1]?'Pass':'Blocked')}</div>`).join('')}</div>`}
-function farmer(){const tb=S.tab,d=S.dose.st;
-if(tb=='home'){const done=d=='approved';return (done?hero('ok','Approved. Valve runs about 82 minutes.',S.off?'Waiting for signal to send the SMS reply.':'Done and logged.',`<button class="btn d" data-a="stop">Stop valve now</button>`):hero('ba',t('a1'),t('a2'),`<button class="btn" data-a="open">${t('ap')}</button><button class="btn o" data-a="kvk">${t('kv')}</button>`))+`<div class="card"><h3>Also today</h3><div class="row"><span>4 zones to watch</span>${tag('wa')}</div><div class="row"><span>Soil advice ready</span>${tag('in','View')}</div></div>`}
-if(tb=='map'){const z=S.sel,k=zs[z];return `<div class="grid">${zs.map((v,i)=>`<button class="z ${v} ${i==z?'sel':''}" data-z="${i}">${{ok:'✓',wa:'!',ba:'✕'}[v]}${i+1}</button>`).join('')}</div><div class="card" style="margin-top:10px"><h3>Zone ${z+1}</h3>${tag(k)}<p style="margin:8px 0 0">${k=='ba'?'Heat and soil both say thirsty. Water needed.':k=='wa'?'One sense is worried. We will look again next scan before acting.':'Nothing to do.'}</p></div>`}
-if(tb=='doses')return `<div class="card"><h3>Zone 7: water</h3><div class="row"><span>Amount</span><b>300 L (82 min)</b></div><div class="row"><span>KVK limit</span><b>${S.caps.water} L</b></div><div class="row"><span>Status</span>${d=='approved'?tag('ok','Approved'):d=='stopped'?tag('ba','Stopped'):tag('wa','Needs you')}</div></div><div class="card"><h3>Virtual farmer phone (SMS)</h3>${S.sms.map(m=>`<div class="sms ${m.f?'f':''}">${m.t}</div>`).join('')}<div class="tg"><button data-a="r1">Reply 1</button><button data-a="r2">Reply 2</button><button data-a="rx">Reply from unknown number</button></div></div><button class="btn d" data-a="stop">Stop valve now</button>`;
-if(tb=='soil')return hero('wa','Soil is a little sour and low in potash.','Groundnut and turmeric suit it. Add potash before paddy.','')+`<div class="card"><h3>Best crops</h3><div class="row"><span>Groundnut</span>${tag('ok','Suits')}</div><div class="row"><span>Turmeric</span>${tag('ok','Suits')}</div><div class="row"><span>Paddy</span>${tag('wa','Add potash')}</div><div class="row"><span>Wheat</span>${tag('ba','Avoid')}</div></div><div class="card"><span class="mut">Not sure about a result? The app says "check with KVK" instead of guessing.</span></div>`;
-return me()}
-function me(){const c=S.cons;return `<div class="card"><h3>Language</h3><div class="tg">${[['en','English'],['hi','हिन्दी'],['ta','தமிழ்']].map(l=>`<button class="${S.lang==l[0]?'on':''}" data-l="${l[0]}">${l[1]}</button>`).join('')}</div></div><div class="card"><h3>My data (DPDP Act, 2023)</h3>${[['kvk','Share with KVK expert'],['fpo','Share with my FPO'],['sh','Share anonymised data for village alerts']].map(x=>`<div class="row"><span>${x[1]}</span><button class="tg" style="border:0;background:none" data-c="${x[0]}">${tag(c[x[0]]?'ok':'in',c[x[0]]?'On':'Off')}</button></div>`).join('')}<button class="btn o" data-a="exp">Download my data</button><button class="btn o" data-a="del">Ask to delete my data</button><p class="mut" style="font-size:12px">Consent is saved with a time stamp. Turning a switch off is logged and takes effect straight away.</p></div>`}
-function fpo(){const tb=S.tab;
-if(tb=='farms')return [['Ramesh (Plot 3)','ba','1 approval waiting'],['Lakshmi (Plot 1)','wa','2 zones to watch'],['Anand (Plot 7)','ok','All good'],['Meena (Plot 2)','ok','All good']].map(f=>`<div class="card"><div class="row"><b>${f[0]}</b>${tag(f[1])}</div><div class="mut">${f[2]}</div></div>`).join('')+`<p class="mut">One pod serves 20–30 farms. Showing 4.</p>`;
-if(tb=='queue')return `<div class="card"><h3>SMS outbox</h3>${S.pend?`<div class="row"><span>Approval for Ramesh</span>${tag('wa','PENDING')}</div><p class="mut">Stays pending in local storage and retries when signal returns.</p>`:`<div class="row"><span>No messages waiting</span>${tag('ok','Clear')}</div>`}</div><div class="card"><h3>Cloud sync</h3><div class="row"><span>Items to upload</span><b>${S.pend}</b></div><div class="row"><span>Last sync</span><b>${S.off?'before signal dropped':'just now'}</b></div></div>`;
-if(tb=='pod')return `<div class="card"><h3>Hardware (swap any time)</h3>${[['sms','SMS modem','Real: A7670C / SIM7600'],['sens','Sensors','Real: camera, e-nose, mic, probe'],['crawl','Furrow Crawler','Real: ESP32 serial']].map(h=>`<div class="row"><div><b>${h[1]}</b><div class="mut" style="font-size:12px">${S.mock[h[0]]?'Mock is running':'Real not found: using mock'}</div></div><div class="tg"><button class="${S.mock[h[0]]?'on':''}" data-m="${h[0]}">Mock</button><button class="${!S.mock[h[0]]?'on':''}" data-m2="${h[0]}">Real</button></div></div>`).join('')}</div><div class="card"><h3>Pod health</h3><div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used</b></div><div class="row"><span>Watchdog</span>${tag('ok','Running')}</div></div>`;
-return me()}
-function kvk(){const tb=S.tab;
-if(tb=='review')return `<div class="card"><h3>Waiting for KVK check</h3><div class="row"><span>Ramesh, Zone 7: water</span>${tag('ba','1 case')}</div><p>Proposed 300 L. Limit ${S.caps.water} L. Heat and soil agree, 78% sure.</p><button class="btn" data-a="kok">Agree with dose</button><button class="btn o" data-a="klow">Lower dose to 250 L</button></div><div class="card mut">You can lower a dose. You cannot raise it above the cap.</div>`;
-if(tb=='caps')return `<div class="card"><h3>Hard dose caps</h3>${[['water','Water per trigger (L)',50],['urea','Urea per zone (g)',10]].map(c=>`<div class="row"><span>${c[1]}</span><div class="tg"><button data-cap="${c[0]}-">−</button><b style="min-width:40px;text-align:center">${S.caps[c[0]]}</b><button data-cap="${c[0]}+">+</button></div></div>`).join('')}<p class="mut" style="font-size:12px">Every change is written to the audit log with your name.</p></div>`;
-if(tb=='audit')return `<div class="card"><h3>Audit log</h3>${tag('ok','Chain verified')} <span class="mut" style="font-size:12px">${S.aud.length} entries, append-only (demo hash; the real app uses SHA-256)</span>${S.aud.slice().reverse().map(a=>`<div class="row" style="display:block"><b>${a.t}</b> ${a.who}: ${a.act}<div class="mono">prev ${a.p} → ${a.h}</div></div>`).join('')}</div>`;
-const n=Object.keys(S.pots).length;return `<div class="card"><h3>Blinded pot trial: daily scoring</h3><div class="mut">Today: ${n} of 40 scored. Group names and pod results are hidden until KVK unblinds.</div></div><div class="pots">${Array.from({length:40},(_,i)=>`<button class="pot ${S.pots['P'+(i+1)]?'d':''}" data-p="${i+1}">${i+1}</button>`).join('')}</div>`}
-function view(){return S.role=='Farmer'?farmer():S.role=='FPO'?fpo():kvk()}
-function sheet(){if(S.sh=='appr')return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Approve this dose?</h3><p>Zone 7: about 300 litres of water.</p>${safety()}<button class="btn" data-a="go">${t('ap')}</button><button class="btn o" data-a="x">${t('nn')}</button></div></div>`;
-if(S.sh=='pot')return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Pot ${S.potSel}: how does it look?</h3><p class="mut">You only see the pot number. Saved scores can't be edited.</p>${[['Leaf colour','Normal','Yellowing'],['Water','Fine','Drooping'],['Marks or holes','None','Yes']].map((q,i)=>`<h3>${q[0]}</h3><div class="tg">${[q[1],q[2]].map((o,j)=>`<button data-q="${i}${j}" class="${(S.q||{})[i]==j?'on':''}">${o}</button>`).join('')}</div>`).join('')}<button class="btn" data-a="psave">Save score</button><button class="btn o" data-a="x">Cancel (draft kept)</button></div></div>`;return ''}
-function render(){const nav=ROLES[S.role].map(r=>`<button class="${S.tab==r[0]?'on':''}" data-t="${r[0]}">${S.role=='Farmer'?t(r[1]):r[1]}</button>`).join('');
-$('#ph').innerHTML=chips()+`<div class="scr">${view()}${S.toast?`<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><b>${S.toast}</b></div>`:''}</div><div class="tabs">${nav}</div>`+sheet();
-const B=(k,a,b)=>`<button class="${a}" data-x="${k}">${b}</button>`;
-$('#ctl').innerHTML=`<h3>Role</h3><div class="r">${['Farmer','FPO','KVK'].map(r=>`<button class="${S.role==r?'on':''}" data-role="${r}">${r}</button>`).join('')}</div><h3>Signal</h3><div class="r"><button class="${!S.off?'on':''}" data-off="0">Online</button><button class="${S.off?'on':''}" data-off="1">No signal</button></div><h3>Resilience</h3><div class="r"><button data-x="crash">Simulate crash and restart</button><button data-x="reset">Reset demo</button></div><div class="note"><b>This screen:</b> ${NOTES[S.tab]||''}</div><div class="note">Principles: one action per screen, 56 px touch targets, status = colour + icon + word, plain words only, light high-contrast theme for sunlight, every state saved to local storage so a crash loses nothing.</div>`;
-document.body.dataset.l=S.lang}
-document.addEventListener('click',e=>{const el=e.target.closest('[data-t],[data-role],[data-off],[data-a],[data-z],[data-l],[data-c],[data-m],[data-m2],[data-cap],[data-p],[data-q],[data-x]');if(!el)return;const d=el.dataset;S.toast='';
-if(d.t){S.tab=d.t;S.sh=''}
-else if(d.role){S.role=d.role;S.tab=ROLES[d.role][0][0];S.sh=''}
-else if(d.off){S.off=d.off=='1';if(!S.off&&S.pend){S.pend=0;S.sms.push({f:0,t:'Delivered after signal returned.'});log('system','Queued SMS sent and cloud sync done');S.toast='Signal is back. Waiting items were sent.'}}
-else if(d.z){S.sel=+d.z}
-else if(d.l){S.lang=d.l}
-else if(d.c){S.cons[d.c]=S.cons[d.c]?0:1;log('farmer','Consent '+d.c+(S.cons[d.c]?' on':' off'))}
-else if(d.m){S.mock[d.m]=1}
-else if(d.m2){S.mock[d.m2]=0;S.toast='Real device not found. Using the mock so nothing breaks.'}
-else if(d.cap){const[k,s]=[d.cap.slice(0,-1),d.cap.slice(-1)];const step=k=='water'?50:10;S.caps[k]=Math.max(step,S.caps[k]+(s=='+'?step:-step));log('KVK expert','Cap '+k+' set to '+S.caps[k])}
-else if(d.p){S.potSel=d.p;S.q={};S.sh='pot'}
-else if(d.q){S.q=S.q||{};S.q[d.q[0]]=+d.q[1]}
-else if(d.x=='crash'){S.toast='App restarted. Everything recovered from local storage.';const x=JSON.stringify(S);S=Object.assign({},S0,JSON.parse(x))}
-else if(d.x=='reset'){try{localStorage.removeItem('sajag')}catch(e){}S=JSON.parse(JSON.stringify(S0));log('system','Pod started, mock sensors on');log('system','Zone 7 promoted to Act: heat + soil agree')}
-else if(d.a){const a=d.a;
-if(a=='open')S.sh='appr';else if(a=='x'||a=='go'){S.sh='';if(a=='go'){S.dose.st='approved';S.sms.push({f:1,t:'1'});if(S.off){S.pend++;S.sms.push({f:0,t:'PENDING: no signal, will retry.'})}else S.sms.push({f:0,t:'Sajag: Approved. Valve opens now for about 82 min.'});log('farmer','Approved 300 L water, Zone 7 (cap '+S.caps.water+' L)')}}
-else if(a=='stop'){S.dose.st='stopped';log('farmer','Stopped valve (manual override)');S.toast='Valve closed. Logged.'}
-else if(a=='kvk'||a=='r2'){S.sms.push({f:1,t:'2'},{f:0,t:'Sent to KVK for a check.'});log('farmer','Asked for KVK check, Zone 7');S.toast='Sent to KVK. Nothing runs until they reply.'}
-else if(a=='r1'){S.dose.st='approved';S.sms.push({f:1,t:'1'},{f:0,t:'Accepted: number is on the whitelist.'});log('farmer','SMS reply 1 accepted')}
-else if(a=='rx'){S.sms.push({f:1,t:'1 (from +91 90000 00000)'},{f:0,t:'Ignored: number not on this farm\'s whitelist.'});log('system','Rejected SMS reply from unknown number')}
-else if(a=='kok'){log('KVK expert','Agreed with 300 L, Zone 7');S.toast='Logged.'}else if(a=='klow'){log('KVK expert','Lowered Zone 7 dose to 250 L');S.toast='Lowered to 250 L and logged.'}
-else if(a=='psave'){S.pots['P'+S.potSel]=S.q||{};S.sh='';log('scorer','Scored pot code P'+S.potSel+' (group hidden)')}
-else if(a=='exp')S.toast='Your data file is ready (demo).';else if(a=='del'){log('farmer','Asked to delete my data');S.toast='Request logged. KVK and FPO confirmed within 7 days (demo).'}}
-if(!d.x||d.x!='reset')save();render()});
+const $ = s => document.querySelector(s);
+
+const T = {
+  en: {
+    ok: 'All good', wa: 'Keep watch', ba: 'Act now', ap: 'Approve', nn: 'Not now', kv: 'Ask KVK',
+    h: 'Home', m: 'Map', d: 'Doses', s: 'Soil', me: 'Me',
+    a1: (l) => `Zone 7 is thirsty. Give about ${l} litres.`,
+    a2: (min) => `The valve will run about ${min} minutes.`,
+    capBlk: (l, cap) => `Blocked: ${l} L exceeds KVK cap of ${cap} L.`,
+    smsPrev: (l, min) => `Sajag: Zone 7 likely thirsty (78% sure). Apx ${l} L (${min} min). Reply 1 to approve, 2 for KVK check.`,
+    smsPend: 'PENDING (offline): Reply 1 queued in outbox; will send when signal returns.',
+    smsSent: (l, min) => `Sajag: Approved ${l} L. Valve opens now for about ${min} min.`,
+    smsCapBlk: (l, cap) => `Blocked: ${l} L exceeds KVK limit of ${cap} L. Ask KVK to lower dose.`,
+    soilHero1: 'Soil is slightly acidic (pH 6.1) and low in potash.',
+    soilHero2: 'Groundnut & turmeric suit it. Add potash before paddy. Maize is vetoed if salinity (EC) ≥ 1.7 dS/m.',
+    kvkFallback: 'Low confidence or sensor conflict falls back to "Check with KVK" instead of guessing.',
+    ureaLine: 'Zone 7 urea top-dress: 87 g (calculated for 10 m² at 40 kg/ha deficit).'
+  },
+  hi: {
+    ok: 'सब ठीक है', wa: 'नज़र रखें', ba: 'अभी करें', ap: 'मंज़ूर करें', nn: 'अभी नहीं', kv: 'KVK से पूछें',
+    h: 'होम', m: 'नक्शा', d: 'खुराक', s: 'मिट्टी', me: 'मेरा',
+    a1: (l) => `ज़ोन 7 को पानी चाहिए। लगभग ${l} लीटर दें।`,
+    a2: (min) => `वाल्व लगभग ${min} मिनट चलेगा।`,
+    capBlk: (l, cap) => `रोका गया: ${l} लीटर, KVK सीमा ${cap} लीटर से अधिक है।`,
+    smsPrev: (l, min) => `सजग: ज़ोन 7 में नमी कम है (78% निश्चित)। लगभग ${l} ली. (${min} मिनट)। मंज़ूरी के लिए 1, KVK जांच के लिए 2 भेजें।`,
+    smsPend: 'लंबित (ऑफ़लाइन): उत्तर 1 आउटबॉक्स में सुरक्षित है; नेटवर्क आते ही भेजा जाएगा।',
+    smsSent: (l, min) => `सजग: ${l} लीटर मंज़ूर। वाल्व अब लगभग ${min} मिनट के लिए खुलेगा।`,
+    smsCapBlk: (l, cap) => `रोका गया: ${l} लीटर की खुराक KVK सीमा (${cap} ली.) से ज़्यादा है।`,
+    soilHero1: 'मिट्टी हल्की अम्लीय (pH 6.1) है और पोटाश कम है।',
+    soilHero2: 'मूंगफली और हल्दी उपयुक्त हैं। धान से पहले पोटाश डालें। खारापन (EC ≥ 1.7) होने पर मक्का वर्जित है।',
+    kvkFallback: 'कम विश्वास या सेंसर विरोधाभास होने पर ऐप अनुमान लगाने के बजाय "KVK से जांच करें" कहता है।',
+    ureaLine: 'ज़ोन 7 यूरिया खुराक: 87 ग्राम (10 वर्ग मी. क्षेत्र के लिए)।'
+  },
+  ta: {
+    ok: 'எல்லாம் நலம்', wa: 'கவனமாக இருங்கள்', ba: 'இப்போதே செய்யுங்கள்', ap: 'ஒப்புதல்', nn: 'இப்போது வேண்டாம்', kv: 'KVK-விடம் கேளுங்கள்',
+    h: 'முகப்பு', m: 'வரைபடம்', d: 'அளவு', s: 'மண்', me: 'நான்',
+    a1: (l) => `மண்டலம் 7-க்கு தண்ணீர் தேவை. சுமார் ${l} லிட்டர் கொடுங்கள்.`,
+    a2: (min) => `வால்வு சுமார் ${min} நிமிடங்கள் இயங்கும்.`,
+    capBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி., KVK வரம்பு ${cap} லி.-ஐ விட அதிகம்.`,
+    smsPrev: (l, min) => `சஜக்: மண்டலம் 7-க்கு நீர் தேவை (78% உறுதி). சுமார் ${l} லி. (${min} நிமிடம்). ஒப்புதலுக்கு 1, KVK ஆய்வுக்கு 2 அனுப்பவும்.`,
+    smsPend: 'நிலுவையில் (ஆஃப்லைன்): பதில் 1 வரிசையில் உள்ளது; சிக்னல் வந்ததும் அனுப்பப்படும்.',
+    smsSent: (l, min) => `சஜக்: ${l} லிட்டர் ஒப்புதல் அளிக்கப்பட்டது. வால்வு ${min} நிமிடங்கள் இயங்கும்.`,
+    smsCapBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி. அளவு KVK வரம்பு (${cap} லி.)-ஐ விட அதிகம்.`,
+    soilHero1: 'மண் சற்று அமிலத்தன்மை கொண்டது (pH 6.1) மற்றும் பொட்டாஷ் குறைவாக உள்ளது.',
+    soilHero2: 'நிலக்கடலை மற்றும் மஞ்சள் ஏற்றவை. நெல்லுக்கு முன் பொட்டாஷ் இடவும். உப்புத்தன்மை (EC ≥ 1.7) இருந்தால் மக்காச்சோளம் தவிர்க்கப்படும்.',
+    kvkFallback: 'நம்பிக்கை குறைவாக இருந்தால் யூகிக்காமல் "KVK-விடம் சரிபார்க்கவும்" எனக் காட்டும்.',
+    ureaLine: 'மண்டலம் 7 யூரியா அளவு: 87 கிராம் (10 ச.மீ. பகுதிக்கு).'
+  }
+};
+
+const H = s => {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  return (a >>> 0).toString(16).padStart(8, '0');
+};
+
+const DEFAULT_ZONES = (() => {
+  const arr = Array(24).fill('ok');
+  [2, 9, 14, 20].forEach(i => { arr[i] = 'wa'; });
+  arr[6] = 'ba';
+  return arr;
+})();
+
+const NOTES = {
+  home: 'Home shows ONE state and ONE action. If the dose exceeds the KVK cap, Approve is hard-blocked.',
+  map: '24 zones from GET /api/field. Colour + word + number, never colour alone.',
+  doses: 'Shows both 300 L water (82 min) and 87 g urea doses against KVK caps. Stop is always one tap away.',
+  soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
+  me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
+  farms: 'FPO view: one Raspberry Pi pod serves 20–30 farms; approvals wait per farm.',
+  queue: 'Offline SMS outbox and SQLite cloud_sync_queue persist when signal drops and flush on reconnect.',
+  pod: 'Hardware swap: Mock or Real per device. Mixed states clearly show Mixed (Real + Mock) + per-sensor fallback badges.',
+  review: 'KVK reviews Zone 7 and can lower a dose (300 L -> 250 L), immediately syncing the Farmer card and SMS preview.',
+  caps: 'Hard dose caps enforced across Farmer Approve, SMS Reply 1, and FastAPI POST /api/kvk/cap.',
+  audit: 'Append-only tamper-evident chain (live SHA-256 hashes from SQLite when connected to FastAPI).',
+  trial: 'Blinded 40-pot trial: observations are saved in this browser (demo) with timestamps; new entries append without overwriting. Not yet stored on the Pi or in the audit log.'
+};
+
+const DEFAULT_STATE = {
+  role: 'Farmer',
+  tab: 'home',
+  lang: 'en',
+  off: false,
+  mock: { sms: 1, sens: 1, crawl: 1 },
+  zones: [...DEFAULT_ZONES],
+  sel: 6,
+  dose: { id: 1, st: 'proposed', litres: 300, mins: 82, urea: 87 },
+  sms: [],
+  outbox: [],
+  pend: 0,
+  aud: [],
+  caps: { water: 350, urea: 90 },
+  cons: { kvk: 1, fpo: 1, sh: 0 },
+  pots: {},
+  potSel: null,
+  q: {},
+  sh: '',
+  soilMode: 'salinity',
+  soilLive: null,
+  saved: 'just now',
+  toast: '',
+  toastIsError: false,
+  fieldSimulated: false,
+  apiLive: false,
+  chainOk: true
+};
+
+function cloneDefault() {
+  return typeof structuredClone === 'function'
+    ? structuredClone(DEFAULT_STATE)
+    : JSON.parse(JSON.stringify(DEFAULT_STATE));
+}
+
+let S = cloneDefault();
+try {
+  const raw = localStorage.getItem('sajag_v2');
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    S = Object.assign(cloneDefault(), parsed);
+  }
+} catch (e) { /* saved state unreadable or storage unavailable: start from defaults */ }
+
+const t = (k, ...args) => {
+  const entry = (T[S.lang] || T.en)[k] || T.en[k];
+  return typeof entry === 'function' ? entry(...args) : entry;
+};
+
+function initSmsIfEmpty() {
+  if (!S.sms.length) {
+    S.sms = [{ f: 0, t: t('smsPrev', S.dose.litres, S.dose.mins), kind: 'proposal' }];
+  }
+}
+initSmsIfEmpty();
+
+function save() {
+  try { localStorage.setItem('sajag_v2', JSON.stringify(S)); } catch (e) { /* storage full or unavailable */ }
+  S.saved = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function log(who, act) {
+  const prev = S.aud.length ? S.aud[S.aud.length - 1].h : '00000000';
+  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  S.aud.push({ t: ts, who, act, p: prev, h: H(prev + ts + who + act) });
+}
+
+if (!S.aud.length) {
+  log('system', 'Pod started, mock sensors on');
+  log('system', 'Zone 7 flagged Watch (heat)');
+  log('system', 'Zone 7 promoted to Act: heat + soil agree');
+  save();
+}
+
+const API_BASE = window.location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8000';
+
+// Text from the backend (error messages, audit entries) can contain anything a caller
+// typed, so it is escaped before it goes into innerHTML.
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+// Show the backend's own message on screen instead of hiding the error.
+function showBackendError(actionDescription, error) {
+  S.toast = `${actionDescription} failed: ${error.message}`;
+  S.toastIsError = true;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API_BASE + path, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detailText = Array.isArray(data.detail)
+      ? data.detail.map(problem => problem.msg || JSON.stringify(problem)).join('; ')
+      : data.detail;
+    const err = new Error(detailText || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+async function refreshLiveAuditAndQueue() {
+  if (!S.apiLive) return;
+  try {
+    const [audRows, verifyRes, qRes] = await Promise.all([
+      api('/api/audit'),
+      api('/api/audit/verify'),
+      api('/api/sync/queue')
+    ]);
+    if (Array.isArray(audRows) && audRows.length) {
+      S.aud = audRows.map(r => ({
+        t: r.ts,
+        who: r.who,
+        act: r.action,
+        p: r.prev_hash.slice(0, 12) + '…',
+        h: r.hash.slice(0, 12) + '…'
+      }));
+    }
+    S.chainOk = Boolean(verifyRes.chain_ok);
+    S.pend = Math.max(S.outbox.length, qRes.pending || 0);
+  } catch (error) {
+    if (!S.toast) showBackendError('Refreshing the audit log and queue', error);
+  }
+}
+
+async function bootstrapBackend() {
+  try {
+    const health = await api('/health');
+    if (!health || !health.ok) return;
+    S.apiLive = true;
+    S.off = !health.online;
+
+    const fieldZones = await api('/api/field');           // a plain list of 24 zones
+    if (Array.isArray(fieldZones) && fieldZones.length === 24) {
+      S.zones = fieldZones.map(zone => zone.moisture_pct < 20 ? 'ba' : zone.moisture_pct < 25 ? 'wa' : 'ok');
+      S.fieldSimulated = fieldZones.some(zone => zone.simulated === true);
+    }
+
+    let st = null;
+    try {
+      st = await api('/api/state');
+    } catch (error) {
+      showBackendError('Loading caps and the latest dose', error);
+    }
+    if (st) {
+      if (typeof st.water_cap === 'number') S.caps.water = st.water_cap;
+      if (typeof st.urea_cap === 'number') S.caps.urea = st.urea_cap;
+      if (st.latest_dose) {
+        S.dose.id = st.latest_dose.id;
+        S.dose.litres = Math.round(st.latest_dose.amount);
+        S.dose.mins = Math.round((S.dose.litres * 60) / (55 * 4));
+        S.dose.st = st.latest_dose.status;
+      } else {
+        const prop = await api('/api/dose/propose', { method: 'POST', body: JSON.stringify({ zone: 7, now_pct: 20 }) });
+        S.dose.id = prop.dose_id;
+        S.dose.litres = Math.round(prop.litres);
+        S.dose.mins = Math.round(prop.valve_minutes);
+      }
+      if (S.sms.length && S.sms[0].kind === 'proposal') {
+        S.sms[0].t = t('smsPrev', S.dose.litres, S.dose.mins);
+      }
+    }
+    await refreshLiveAuditAndQueue();
+    render();
+  } catch (e) {
+    S.apiLive = false;
+    render();
+  }
+}
+
+const tag = (k, x) => `<span class="tag ${k}">${{ ok: '✓', wa: '!', ba: '✕', in: '•' }[k]} ${x || t(k)}</span>`;
+const ROLES = {
+  Farmer: [['home', 'h'], ['map', 'm'], ['doses', 'd'], ['soil', 's'], ['me', 'me']],
+  FPO: [['farms', 'Farms'], ['queue', 'Queue'], ['pod', 'Pod'], ['me', 'Privacy']],
+  KVK: [['review', 'Review'], ['caps', 'Caps'], ['audit', 'Audit'], ['trial', 'Trial']]
+};
+
+function hardwareBadge() {
+  const vals = [S.mock.sms, S.mock.sens, S.mock.crawl];
+  const mockCount = vals.filter(Boolean).length;
+  if (mockCount === 3) return { cls: 'w', text: 'Mock hardware' };
+  if (mockCount === 0) return { cls: 'g', text: 'Real hardware (fallback)' };
+  return { cls: 'w', text: 'Mixed (Real + Mock)' };
+}
+
+function chips() {
+  const hw = hardwareBadge();
+  const pendingTotal = Math.max(S.pend, S.outbox.length);
+  return `<div class="chips">`
+    + `<span class="${S.off ? 'w' : 'g'}">${S.off ? 'No signal: working offline' : 'Signal OK'}</span>`
+    + `<span class="${S.apiLive ? 'g' : ''}">${S.apiLive ? 'Pi API Live' : 'Standalone'}</span>`
+    + `<span>Saved ${S.saved}</span>`
+    + (pendingTotal ? `<span class="w">${pendingTotal} waiting to send</span>` : '')
+    + `<span class="${hw.cls}">${hw.text}</span>`
+    + `<span>${S.role}</span>`
+    + `</div>`;
+}
+
+function hero(k, l1, l2, btns) {
+  return `<div class="hero ${k}"><div class="st">${t(k)}</div><div class="ln">${l1}</div>`
+    + (l2 ? `<div class="ln mut" style="font-size:14px">${l2}</div>` : '')
+    + (btns || '') + `</div>`;
+}
+
+function isWaterBlocked() {
+  return S.dose.litres > S.caps.water;
+}
+
+function safety() {
+  const withinCap = !isWaterBlocked();
+  const checks = [
+    ['Two senses agree (heat + soil)', true],
+    ['Confidence 78% (needs 60% or more)', true],
+    [`${S.dose.litres} L is within KVK limit of ${S.caps.water} L`, withinCap],
+    ['Your number (+910000000001) is on whitelist', true]
+  ];
+  return `<div class="card"><h3>Safety checks</h3>`
+    + checks.map(c => `<div class="row"><span>${c[0]}</span>${tag(c[1] ? 'ok' : 'ba', c[1] ? 'Pass' : 'Blocked')}</div>`).join('')
+    + `</div>`;
+}
+
+function farmer() {
+  const tb = S.tab;
+  const d = S.dose.st;
+  const blocked = isWaterBlocked();
+
+  if (tb === 'home') {
+    const done = d === 'approved';
+    const stopped = d === 'stopped';
+    let topCard = '';
+    if (done) {
+      topCard = hero(
+        'ok',
+        `Approved (${S.dose.litres} L). Valve runs about ${S.dose.mins} minutes.`,
+        S.off ? 'Offline: SMS queued in outbox until signal returns.' : 'Done and logged to audit chain.',
+        `<button class="btn d" data-a="stop">Stop valve now</button>`
+      );
+    } else if (stopped) {
+      topCard = hero(
+        'wa',
+        'Valve stopped by manual override.',
+        'Logged in audit chain. Ask KVK or reset demo to re-arm.',
+        `<button class="btn o" data-a="kvk">${t('kv')}</button>`
+      );
+    } else {
+      const blockBanner = blocked
+        ? `<div class="sms b" style="margin-top:8px;text-align:left"><b>${t('capBlk', S.dose.litres, S.caps.water)}</b></div>`
+        : '';
+      topCard = hero(
+        'ba',
+        t('a1', S.dose.litres),
+        t('a2', S.dose.mins),
+        blockBanner
+        + `<button class="btn" data-a="open" ${blocked ? 'disabled' : ''}>${blocked ? 'Blocked by KVK cap' : t('ap')}</button>`
+        + `<button class="btn o" data-a="kvk">${t('kv')}</button>`
+      );
+    }
+    return topCard + `<div class="card"><h3>Also today</h3>`
+      + `<div class="row"><span>4 zones to watch</span>${tag('wa')}</div>`
+      + `<div class="row"><span>${t('ureaLine')}</span>${tag(S.dose.urea <= S.caps.urea ? 'ok' : 'ba', `${S.dose.urea}g / ${S.caps.urea}g`)}</div>`
+      + `<div class="row"><span>Soil advice & salinity veto ready</span>${tag('in', 'Soil tab')}</div>`
+      + `</div>`;
+  }
+
+  if (tb === 'map') {
+    const z = S.sel;
+    const k = S.zones[z];
+    const dataLabel = S.fieldSimulated
+      ? `<div class="row"><span>Zone data</span>${tag('wa', 'Simulated data')}</div>`
+      : `<div class="row"><span>Zone data</span>${tag('in', 'Demo data (backend not connected)')}</div>`;
+    return dataLabel + `<div class="grid">`
+      + S.zones.map((v, i) => `<button class="z ${v} ${i === z ? 'sel' : ''}" data-z="${i}">${{ ok: '✓', wa: '!', ba: '✕' }[v]}${i + 1}</button>`).join('')
+      + `</div><div class="card" style="margin-top:10px"><h3>Zone ${z + 1}</h3>${tag(k)}`
+      + `<p style="margin:8px 0 0">${k === 'ba' ? 'Heat and soil both say thirsty. Water needed.' : k === 'wa' ? 'One sense is worried. We will look again next scan before acting.' : 'Nothing to do.'}</p></div>`;
+  }
+
+  if (tb === 'doses') {
+    const uOk = S.dose.urea <= S.caps.urea;
+    return `<div class="card"><h3>Zone 7: water dose</h3>`
+      + `<div class="row"><span>Recommended amount</span><b>${S.dose.litres} L (${S.dose.mins} min)</b></div>`
+      + `<div class="row"><span>KVK water limit</span><b>${S.caps.water} L</b></div>`
+      + `<div class="row"><span>Status</span>${d === 'approved' ? tag('ok', 'Approved') : d === 'stopped' ? tag('ba', 'Stopped') : blocked ? tag('ba', 'Cap blocked') : tag('wa', 'Needs you')}</div>`
+      + `</div>`
+      + `<div class="card"><h3>Zone 7: urea top-dress</h3>`
+      + `<div class="row"><span>Calculated dose (10 m²)</span><b>${S.dose.urea} g</b></div>`
+      + `<div class="row"><span>KVK urea limit</span><b>${S.caps.urea} g</b></div>`
+      + `<div class="row"><span>Cap check</span>${tag(uOk ? 'ok' : 'ba', uOk ? 'Within cap' : 'Blocked')}</div>`
+      + `</div>`
+      + `<div class="card"><h3>Virtual farmer phone (SMS)</h3>`
+      + S.sms.map(m => `<div class="sms ${m.f ? 'f' : ''} ${m.b ? 'b' : ''}">${m.t}</div>`).join('')
+      + (S.outbox.length ? `<div class="row"><span>Pending outbox (${S.outbox.length})</span>${tag('wa', 'Queued offline')}</div>` : '')
+      + `<div class="tg" style="margin-top:8px">`
+      + `<button data-a="r1">Reply 1</button>`
+      + `<button data-a="r2">Reply 2</button>`
+      + `<button data-a="rx">Reply from unknown number</button>`
+      + `</div></div>`
+      + `<button class="btn d" data-a="stop">Stop valve now</button>`;
+  }
+
+  if (tb === 'soil') {
+    const soilHeading = S.soilLive && S.soilLive.demo_value
+      ? 'Demo values (backend not connected, not a real result)'
+      : 'Live Phase 0 API Result';
+    const liveInfo = S.soilLive
+      ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>${soilHeading}</h3><div class="mono">${escapeHtml(JSON.stringify(S.soilLive))}</div></div>`
+      : '';
+    return hero('wa', t('soilHero1'), t('soilHero2'), '')
+      + `<div class="card"><h3>Salinity-Veto Crop Ranking (pH 6.5, EC 2.0 dS/m)</h3>`
+      + `<div class="row"><span>Maize (salt limit 1.7 dS/m)</span>${tag('ba', 'Vetoed (0.00)')}</div>`
+      + `<div class="row"><span>Cotton (salt tolerant)</span>${tag('ok', 'Suits (1.00)')}</div>`
+      + `<div class="row"><span>Groundnut (pH 6.1, EC 0.5)</span>${tag('ok', 'Suits')}</div>`
+      + `<div class="row"><span>Turmeric (pH 6.1, EC 0.5)</span>${tag('ok', 'Suits')}</div>`
+      + `<div class="row"><span>Paddy</span>${tag('wa', 'Add potash')}</div>`
+      + `<div class="tg" style="margin-top:8px">`
+      + `<button data-a="run_icar">Test ICAR Soil API</button>`
+      + `<button data-a="run_jar">Test 48h Jar API</button>`
+      + `<button data-a="run_cal">Test KVK Calibration</button>`
+      + `</div></div>`
+      + liveInfo
+      + `<div class="card"><span class="mut">${t('kvkFallback')}</span></div>`;
+  }
+
+  return me();
+}
+
+function me() {
+  const c = S.cons;
+  return `<div class="card"><h3>Language (Offline Noto Fonts)</h3><div class="tg">`
+    + [['en', 'English'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்']].map(l => `<button class="${S.lang === l[0] ? 'on' : ''}" data-l="${l[0]}">${l[1]}</button>`).join('')
+    + `</div></div>`
+    + `<div class="card"><h3>My data (DPDP Act, 2023)</h3>`
+    + [['kvk', 'Share with KVK expert'], ['fpo', 'Share with my FPO'], ['sh', 'Share anonymised data for village alerts']].map(x => `<div class="row"><span>${x[1]}</span><button class="tg" style="border:0;background:none" data-c="${x[0]}">${tag(c[x[0]] ? 'ok' : 'in', c[x[0]] ? 'On' : 'Off')}</button></div>`).join('')
+    + `<button class="btn o" data-a="exp">Download my data</button>`
+    + `<button class="btn o" data-a="del">Ask to delete my data</button>`
+    + `<p class="mut" style="font-size:12px">Consent is saved with a time stamp. Turning a switch off is logged immediately.</p></div>`;
+}
+
+function fpo() {
+  const tb = S.tab;
+  if (tb === 'farms') {
+    return [['Ramesh (Plot 3)', 'ba', `1 approval waiting (${S.dose.litres} L)`], ['Lakshmi (Plot 1)', 'wa', '2 zones to watch'], ['Anand (Plot 7)', 'ok', 'All good'], ['Meena (Plot 2)', 'ok', 'All good']]
+      .map(f => `<div class="card"><div class="row"><b>${f[0]}</b>${tag(f[1])}</div><div class="mut">${f[2]}</div></div>`).join('')
+      + `<p class="mut">One pod serves 20–30 farms. Showing 4.</p>`;
+  }
+  if (tb === 'queue') {
+    const items = S.outbox;
+    return `<div class="card"><h3>SMS outbox (${items.length} pending)</h3>`
+      + (items.length
+        ? items.map(it => `<div class="row"><span><b>${it.ts}</b> — ${it.text}</span>${tag('wa', 'PENDING')}</div>`).join('')
+          + `<p class="mut">Stored in local queue & SQLite; flushes automatically when signal returns.</p>`
+        : `<div class="row"><span>No messages waiting</span>${tag('ok', 'Clear')}</div>`)
+      + `</div><div class="card"><h3>Cloud sync queue</h3>`
+      + `<div class="row"><span>Items waiting to upload</span><b>${Math.max(S.pend, items.length)}</b></div>`
+      + `<div class="row"><span>Connection state</span>${tag(S.off ? 'wa' : 'ok', S.off ? 'Offline (queued)' : 'Online (synced)')}</div>`
+      + (!S.off && (S.pend || items.length) ? `<button class="btn" data-a="flush_now">Flush queue now</button>` : '')
+      + `</div>`;
+  }
+  if (tb === 'pod') {
+    const hw = hardwareBadge();
+    return `<div class="card"><h3>Overall hardware mode</h3>`
+      + `<div class="row"><span>Pod status</span>${tag(hw.cls === 'g' ? 'ok' : 'wa', hw.text)}</div></div>`
+      + `<div class="card"><h3>Hardware (swap any time)</h3>`
+      + [['sms', 'SMS modem', 'Real: A7670C / SIM7600'], ['sens', 'Sensors', 'Real: camera, e-nose, mic, probe'], ['crawl', 'Furrow Crawler', 'Real: ESP32 serial']].map(h => {
+        const isMock = Boolean(S.mock[h[0]]);
+        return `<div class="row"><div><b>${h[1]}</b> `
+          + `${tag(isMock ? 'in' : 'wa', isMock ? 'Mock' : 'Real -> Mock fallback')}`
+          + `<div class="mut" style="font-size:12px">${isMock ? 'Mock driver active' : `${h[2]} not detected; using mock fallback`}</div></div>`
+          + `<div class="tg"><button class="${isMock ? 'on' : ''}" data-m="${h[0]}">Mock</button><button class="${!isMock ? 'on' : ''}" data-m2="${h[0]}">Real</button></div></div>`;
+      }).join('')
+      + `</div><div class="card"><h3>Pod health</h3>`
+      + `<div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used (demo value)</b></div>`
+      + `<div class="row"><span>Watchdog</span>${tag('ok', 'Running')}</div></div>`;
+  }
+  return me();
+}
+
+function kvk() {
+  const tb = S.tab;
+  if (tb === 'review') {
+    const blocked = isWaterBlocked();
+    return `<div class="card"><h3>Waiting for KVK check</h3>`
+      + `<div class="row"><span>Ramesh, Zone 7: water</span>${tag(blocked ? 'ba' : 'wa', blocked ? 'Exceeds cap' : '1 case')}</div>`
+      + `<p>Current dose: <b>${S.dose.litres} L (${S.dose.mins} min)</b>. Hard limit: <b>${S.caps.water} L</b>. Heat and soil agree (78% sure).</p>`
+      + `<button class="btn" data-a="kok" ${blocked ? 'disabled' : ''}>Agree with ${S.dose.litres} L dose</button>`
+      + `<button class="btn o" data-a="klow" ${S.dose.litres <= 250 ? 'disabled' : ''}>Lower dose to 250 L (68 min)</button>`
+      + `</div><div class="card mut">Lowering a dose immediately updates the Farmer screen and SMS preview. You can never raise a dose past the cap.</div>`;
+  }
+  if (tb === 'caps') {
+    return `<div class="card"><h3>Hard dose caps</h3>`
+      + [['water', 'Water per trigger (L)', 50], ['urea', 'Urea per zone (g)', 10]].map(c => `<div class="row"><span>${c[1]}</span><div class="tg"><button data-cap="${c[0]}-">−</button><b style="min-width:44px;text-align:center">${S.caps[c[0]]}</b><button data-cap="${c[0]}+">+</button></div></div>`).join('')
+      + (isWaterBlocked() ? `<div class="sms b" style="margin-top:8px"><b>Active block:</b> Zone 7 dose (${S.dose.litres} L) is above the ${S.caps.water} L cap. Farmer Approve and SMS Reply 1 are locked.</div>` : '')
+      + `<p class="mut" style="font-size:12px">Every cap change is written to the append-only audit log and enforced on the Pi backend.</p></div>`;
+  }
+  if (tb === 'audit') {
+    return `<div class="card"><h3>Audit log</h3>`
+      + `${tag(S.chainOk ? 'ok' : 'ba', S.chainOk ? 'Chain verified' : 'Chain broken')} `
+      + `<span class="mut" style="font-size:12px">${S.aud.length} entries, append-only (${S.apiLive ? 'live SQLite SHA-256' : 'demo hash'})</span>`
+      + S.aud.slice().reverse().map(a => `<div class="row" style="display:block"><b>${escapeHtml(a.t)}</b> ${escapeHtml(a.who)}: ${escapeHtml(a.act)}<div class="mono">prev ${escapeHtml(a.p)} → ${escapeHtml(a.h)}</div></div>`).join('')
+      + `</div>`;
+  }
+  const scoredCount = Object.keys(S.pots).filter(k => Array.isArray(S.pots[k]) && S.pots[k].length > 0).length;
+  return `<div class="card"><h3>Blinded pot trial: daily scoring</h3>`
+    + `<div class="mut">Today: ${scoredCount} of 40 scored. Entries are saved in this browser (demo) with timestamps; new entries append without overwriting.</div></div>`
+    + `<div class="pots">`
+    + Array.from({ length: 40 }, (_, i) => {
+      const code = 'P' + (i + 1);
+      const count = Array.isArray(S.pots[code]) ? S.pots[code].length : 0;
+      return `<button class="pot ${count ? 'd' : ''}" data-p="${i + 1}">${i + 1}${count > 1 ? '·' + count : ''}</button>`;
+    }).join('')
+    + `</div>`;
+}
+
+function view() {
+  return S.role === 'Farmer' ? farmer() : S.role === 'FPO' ? fpo() : kvk();
+}
+
+function sheet() {
+  if (S.sh === 'appr') {
+    const blocked = isWaterBlocked();
+    return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Approve this dose?</h3>`
+      + `<p>Zone 7: about <b>${S.dose.litres} litres</b> of water (${S.dose.mins} min).</p>`
+      + safety()
+      + `<button class="btn" data-a="go" ${blocked ? 'disabled' : ''}>${blocked ? 'Blocked by KVK cap' : t('ap')}</button>`
+      + `<button class="btn o" data-a="x">${t('nn')}</button></div></div>`;
+  }
+  if (S.sh === 'pot') {
+    const code = 'P' + S.potSel;
+    const history = Array.isArray(S.pots[code]) ? S.pots[code] : [];
+    const questions = [
+      ['Leaf colour', 'Normal', 'Yellowing'],
+      ['Water', 'Fine', 'Drooping'],
+      ['Marks or holes', 'None', 'Yes']
+    ];
+    return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Pot ${S.potSel}: blinded observation</h3>`
+      + `<p class="mut">Group names and pod outputs are hidden. Entries are saved in this browser (demo); new saves append with a timestamp.</p>`
+      + (history.length
+        ? `<h3>Saved entries in this browser (demo) (${history.length})</h3>`
+          + history.map((ent, idx) => `<div class="locked-entry"><b>#${idx + 1} [${ent.ts}]</b> — Leaf: ${ent.leaf}, Water: ${ent.water}, Marks: ${ent.marks}</div>`).join('')
+        : '')
+      + `<h3>${history.length ? 'Append new timestamped observation' : 'Record initial observation'}</h3>`
+      + questions.map((q, i) => `<h3>${q[0]}</h3><div class="tg">${[q[1], q[2]].map((o, j) => `<button data-q="${i}${j}" class="${(S.q || {})[i] === j ? 'on' : ''}">${o}</button>`).join('')}</div>`).join('')
+      + `<button class="btn" data-a="psave">${history.length ? 'Append entry (saved in this browser, demo)' : 'Save score (in this browser, demo)'}</button>`
+      + `<button class="btn o" data-a="x">Close</button></div></div>`;
+  }
+  return '';
+}
+
+function render() {
+  const nav = ROLES[S.role].map(r => `<button class="${S.tab === r[0] ? 'on' : ''}" data-t="${r[0]}">${S.role === 'Farmer' ? t(r[1]) : r[1]}</button>`).join('');
+  const ph = $('#ph');
+  ph.classList.toggle('desktop-wide', S.role !== 'Farmer');
+  ph.innerHTML = chips()
+    + `<div class="scr">${view()}${S.toast ? `<div class="card" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>` : ''}</div>`
+    + `<div class="tabs">${nav}</div>`
+    + sheet();
+
+  $('#ctl').innerHTML = `<h3>Role</h3><div class="r">${['Farmer', 'FPO', 'KVK'].map(r => `<button class="${S.role === r ? 'on' : ''}" data-role="${r}">${r}</button>`).join('')}</div>`
+    + `<h3>Signal</h3><div class="r"><button class="${!S.off ? 'on' : ''}" data-off="0">Online</button><button class="${S.off ? 'on' : ''}" data-off="1">No signal</button></div>`
+    + `<h3>Resilience</h3><div class="r"><button data-x="crash">Simulate crash and restart</button><button data-x="reset">Reset demo</button></div>`
+    + `<div class="note"><b>This screen:</b> ${NOTES[S.tab] || ''}</div>`
+    + `<div class="note">Principles: one action per screen, 56 px touch targets, colour + icon + word, offline Hindi/Tamil fonts, and crash-safe persistence.</div>`;
+
+  document.body.dataset.l = S.lang;
+}
+
+async function handleAction(d) {
+  S.toast = '';
+  S.toastIsError = false;
+
+  if (d.t) {
+    S.tab = d.t;
+    S.sh = '';
+  } else if (d.role) {
+    S.role = d.role;
+    S.tab = ROLES[d.role][0][0];
+    S.sh = '';
+  } else if (d.off) {
+    const goingOffline = d.off === '1';
+    let signalAccepted = true;
+    if (S.apiLive) {
+      try {
+        await api('/api/signal', { method: 'POST', body: JSON.stringify({ online: !goingOffline }) });
+      } catch (error) {
+        signalAccepted = false;
+        showBackendError('Changing the signal state', error);
+      }
+    }
+    if (signalAccepted) S.off = goingOffline;
+    if (signalAccepted && !goingOffline && (S.pend || S.outbox.length)) {
+      const flushedCount = Math.max(S.pend, S.outbox.length);
+      S.outbox = [];
+      S.pend = 0;
+      S.sms.push({ f: 0, t: `Delivered ${flushedCount} queued message(s) after signal returned.` });
+      log('system', `Flushed ${flushedCount} queued SMS & cloud sync items after signal returned`);
+      S.toast = 'Signal is back. Queued SMS and cloud sync items were sent.';
+    }
+    await refreshLiveAuditAndQueue();
+  } else if (d.z) {
+    S.sel = +d.z;
+  } else if (d.l) {
+    S.lang = d.l;
+    if (S.sms.length && S.sms[0].kind === 'proposal') {
+      S.sms[0].t = t('smsPrev', S.dose.litres, S.dose.mins);
+    }
+  } else if (d.c) {
+    S.cons[d.c] = S.cons[d.c] ? 0 : 1;
+    log('farmer', 'Consent ' + d.c + (S.cons[d.c] ? ' on' : ' off'));
+  } else if (d.m) {
+    S.mock[d.m] = 1;
+    log('system', `Switched ${d.m} driver to Mock`);
+  } else if (d.m2) {
+    S.mock[d.m2] = 0;
+    log('system', `Switched ${d.m2} to Real (hardware absent -> Mock fallback active)`);
+    S.toast = 'Real device not found. Using mock fallback so nothing breaks.';
+  } else if (d.cap) {
+    const [k, s] = [d.cap.slice(0, -1), d.cap.slice(-1)];
+    const step = k === 'water' ? 50 : 10;
+    const requestedCap = Math.max(step, S.caps[k] + (s === '+' ? step : -step));
+    if (S.apiLive) {
+      try {
+        const capResponse = await api('/api/kvk/cap', { method: 'POST', body: JSON.stringify({ kind: k, cap: requestedCap }) });
+        S.caps.water = capResponse.water_cap;
+        S.caps.urea = capResponse.urea_cap;
+        log('KVK expert', `Cap ${k} set to ${S.caps[k]}`);
+      } catch (error) {
+        showBackendError(`Setting the ${k} cap to ${requestedCap}`, error);
+      }
+      await refreshLiveAuditAndQueue();
+    } else {
+      S.caps[k] = requestedCap;
+      log('KVK expert', `Cap ${k} set to ${S.caps[k]} (demo, backend not connected)`);
+    }
+  } else if (d.p) {
+    S.potSel = d.p;
+    S.q = { 0: 0, 1: 0, 2: 0 };
+    S.sh = 'pot';
+  } else if (d.q) {
+    S.q = S.q || {};
+    S.q[d.q[0]] = +d.q[1];
+  } else if (d.x === 'crash') {
+    const snap = JSON.stringify(S);
+    S = Object.assign(cloneDefault(), JSON.parse(snap));
+    S.toast = 'App restarted. Everything recovered from local storage.';
+  } else if (d.x === 'reset') {
+    const wasApiLive = S.apiLive;
+    let backendResetDoseId = null;
+    if (wasApiLive) {
+      try {
+        const resetResponse = await api('/api/demo/reset', { method: 'POST' });
+        backendResetDoseId = resetResponse.dose_id;
+      } catch (error) {
+        // e.g. HTTP 403 when the Pi is not in demo mode: keep everything as it is.
+        showBackendError('Demo reset', error);
+        save();
+        render();
+        return;
+      }
+    }
+    try { localStorage.removeItem('sajag_v2'); } catch (e) { /* storage unavailable: nothing to remove */ }
+    S = cloneDefault();
+    S.apiLive = wasApiLive;
+    if (backendResetDoseId) S.dose.id = backendResetDoseId;
+    initSmsIfEmpty();
+    log('system', 'Pod started, mock sensors on');
+    log('system', 'Zone 7 promoted to Act: heat + soil agree');
+    if (wasApiLive) await refreshLiveAuditAndQueue();
+    S.toast = 'Demo reset cleanly.';
+  } else if (d.a) {
+    const a = d.a;
+    if (a === 'open') {
+      if (isWaterBlocked()) {
+        log('system', `BLOCKED Approve button: ${S.dose.litres} L exceeds KVK cap ${S.caps.water} L`);
+        S.toast = t('capBlk', S.dose.litres, S.caps.water);
+      } else {
+        S.sh = 'appr';
+      }
+    } else if (a === 'x') {
+      S.sh = '';
+    } else if (a === 'go' || a === 'r1') {
+      const viaSms = a === 'r1';
+      S.sh = '';
+      if (viaSms) S.sms.push({ f: 1, t: '1' });
+      if (isWaterBlocked()) {
+        const blkMsg = t('smsCapBlk', S.dose.litres, S.caps.water);
+        S.sms.push({ f: 0, t: blkMsg, b: true });
+        log(viaSms ? 'sms' : 'farmer', `BLOCKED ${viaSms ? 'Reply 1' : 'Approve'}: ${S.dose.litres} L exceeds KVK cap ${S.caps.water} L`);
+        S.toast = t('capBlk', S.dose.litres, S.caps.water);
+        if (S.apiLive) {
+          // Send it anyway so the Pi records the blocked attempt in its audit log.
+          try {
+            if (viaSms) {
+              await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+910000000001', text: '1', dose_id: S.dose.id }) });
+            } else {
+              await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
+            }
+            showBackendError('Cap check', new Error('the Pi approved a dose this screen shows as blocked; reload the page'));
+          } catch (error) {
+            S.toast = `Blocked by the Pi: ${error.message}`;
+            S.toastIsError = true;
+          }
+          await refreshLiveAuditAndQueue();
+        }
+      } else if (S.apiLive) {
+        // Live mode: nothing changes on screen until the Pi says the approval went through.
+        let approvalResponse = null;
+        try {
+          approvalResponse = viaSms
+            ? await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+910000000001', text: '1', dose_id: S.dose.id }) })
+            : await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
+        } catch (error) {
+          showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', error);
+        }
+        if (approvalResponse && approvalResponse.status === 'approved') {
+          S.dose.st = 'approved';
+          if (!viaSms) S.sms.push({ f: 1, t: '1' });
+          const smsQueued = String(approvalResponse.sms || '').startsWith('PENDING');
+          if (smsQueued) {
+            const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone 7)` });
+            S.pend = S.outbox.length;
+            S.sms.push({ f: 0, t: t('smsPend') });
+            S.toast = 'Approved by the Pi. Offline: SMS queued in outbox.';
+          } else {
+            S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
+            S.toast = `Approved ${S.dose.litres} L (confirmed by the Pi).`;
+          }
+        } else if (approvalResponse) {
+          showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', new Error(`the Pi answered "${approvalResponse.result || 'not approved'}"`));
+        }
+        await refreshLiveAuditAndQueue();
+      } else {
+        S.dose.st = 'approved';
+        if (!viaSms) S.sms.push({ f: 1, t: '1' });
+        if (S.off) {
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone 7)` });
+          S.pend = S.outbox.length;
+          S.sms.push({ f: 0, t: t('smsPend') });
+          log(viaSms ? 'sms' : 'farmer', `Queued offline approval (${S.dose.litres} L, Zone 7)`);
+          S.toast = 'Offline: approval queued in outbox.';
+        } else {
+          S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
+          log(viaSms ? 'sms' : 'farmer', `Approved ${S.dose.litres} L water, Zone 7 (cap ${S.caps.water} L)`);
+          S.toast = `Approved ${S.dose.litres} L (demo, backend not connected).`;
+        }
+      }
+    } else if (a === 'stop') {
+      S.dose.st = 'stopped';
+      log('farmer', 'Stopped valve (manual override)');
+      S.toast = 'Valve closed. Logged.';
+    } else if (a === 'kvk' || a === 'r2') {
+      S.sms.push({ f: 1, t: '2' }, { f: 0, t: 'Sent to KVK for a check.' });
+      log('farmer', 'Asked for KVK check, Zone 7');
+      S.toast = 'Sent to KVK. Nothing runs until they reply.';
+    } else if (a === 'rx') {
+      S.sms.push({ f: 1, t: '1 (from +91 90000 00000)' }, { f: 0, t: 'Ignored: number not on this farm\'s whitelist.', b: true });
+      log('system', 'Rejected SMS reply from unknown number +919000000000');
+      if (S.apiLive) {
+        try {
+          const unknownReply = await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+919000000000', text: '1', dose_id: S.dose.id }) });
+          S.toast = `The Pi answered: ${unknownReply.result || unknownReply.status}`;
+        } catch (error) {
+          showBackendError('Reply from unknown number', error);
+        }
+        await refreshLiveAuditAndQueue();
+      }
+    } else if (a === 'kok') {
+      log('KVK expert', `Agreed with ${S.dose.litres} L, Zone 7`);
+      S.toast = 'Logged.';
+    } else if (a === 'klow') {
+      let loweredLitres = 250;
+      let loweredMinutes = 68;
+      let loweringAccepted = true;
+      if (S.apiLive) {
+        try {
+          const adjustResponse = await api(`/api/dose/${S.dose.id}/adjust`, { method: 'POST', body: JSON.stringify({ amount: 250, who: 'kvk' }) });
+          loweredLitres = Math.round(adjustResponse.litres);
+          loweredMinutes = Math.round(adjustResponse.valve_minutes);
+        } catch (error) {
+          loweringAccepted = false;
+          showBackendError('Lowering the dose to 250 L', error);
+        }
+      }
+      if (loweringAccepted) {
+        S.dose.litres = loweredLitres;
+        S.dose.mins = loweredMinutes;
+        if (S.sms.length && S.sms[0].kind === 'proposal') {
+          S.sms[0].t = t('smsPrev', loweredLitres, loweredMinutes);
+        } else {
+          S.sms.push({ f: 0, t: t('smsPrev', loweredLitres, loweredMinutes), kind: 'proposal' });
+        }
+        log('KVK expert', `Lowered Zone 7 dose to ${loweredLitres} L (${loweredMinutes} min)`);
+        S.toast = `Lowered to ${loweredLitres} L and synced to Farmer screen & SMS preview.`;
+      }
+      if (S.apiLive) await refreshLiveAuditAndQueue();
+    } else if (a === 'psave') {
+      const code = 'P' + S.potSel;
+      if (!Array.isArray(S.pots[code])) S.pots[code] = [];
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const q = S.q || {};
+      const entry = {
+        ts,
+        leaf: q[0] === 1 ? 'Yellowing' : 'Normal',
+        water: q[1] === 1 ? 'Drooping' : 'Fine',
+        marks: q[2] === 1 ? 'Yes' : 'None'
+      };
+      S.pots[code].push(entry);
+      S.sh = '';
+      log('scorer', `Appended entry #${S.pots[code].length} for ${code} at ${ts} (group hidden, saved in this browser, demo)`);
+      S.toast = `Saved observation #${S.pots[code].length} for ${code} in this browser (demo).`;
+    } else if (a === 'flush_now') {
+      let flushSucceeded = true;
+      if (S.apiLive) {
+        try {
+          const flushResponse = await api('/sync/flush', { method: 'POST' });
+          if (flushResponse.online === false) {
+            flushSucceeded = false;
+            showBackendError('Flushing the queue', new Error(flushResponse.note || 'no signal'));
+          }
+        } catch (error) {
+          flushSucceeded = false;
+          showBackendError('Flushing the queue', error);
+        }
+        await refreshLiveAuditAndQueue();
+      }
+      if (flushSucceeded) {
+        S.outbox = [];
+        S.pend = 0;
+        log('system', 'Manual queue flush completed');
+        S.toast = 'Outbox and cloud sync queue flushed.';
+      }
+    } else if (a === 'run_icar') {
+      if (S.apiLive) {
+        S.soilLive = await api('/api/soil/icar-score', {
+          method: 'POST',
+          body: JSON.stringify({ ph: 7.8, ec: 0.8, organic_carbon: 0.6, colour: 'dark_red', texture: 'Sandy' })
+        }).catch(e => ({ error: e.message }));
+        await refreshLiveAuditAndQueue();
+      } else {
+        S.soilLive = { demo_value: true, result: 'Check with KVK', conflict: true, confidence: 0.56 };
+      }
+    } else if (d.a === 'run_jar') {
+      if (S.apiLive) {
+        S.soilLive = await api('/api/soil/jar-test', {
+          method: 'POST',
+          body: JSON.stringify({ sand_mm: 40, silt_mm: 40, clay_mm: 20, drain_curve: [[0, 40], [48, 20]] })
+        }).catch(e => ({ error: e.message }));
+        await refreshLiveAuditAndQueue();
+      } else {
+        S.soilLive = { demo_value: true, usda_class: 'Loam', drain_class: 'Loamy', complete_48h: true };
+      }
+    } else if (a === 'run_cal') {
+      if (S.apiLive) {
+        S.soilLive = await api('/api/soil/calibrate', {
+          method: 'POST',
+          body: JSON.stringify({ readings: { ph: 6.5, N: 210 }, factors: { ph: { slope: 1.0, offset: 0.0 } }, ec: 2.0 })
+        }).catch(e => ({ error: e.message }));
+        await refreshLiveAuditAndQueue();
+      } else {
+        S.soilLive = { demo_value: true, calibrated: { ph: 6.5, N: 210 }, maize_vetoed: true };
+      }
+    } else if (a === 'exp') {
+      S.toast = 'Your DPDP data export bundle is ready (demo).';
+    } else if (a === 'del') {
+      log('farmer', 'Requested DPDP data deletion');
+      S.toast = 'Deletion request logged. KVK & FPO notified.';
+    }
+  }
+
+  if (!d.x || d.x !== 'reset') save();
+  render();
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-t],[data-role],[data-off],[data-a],[data-z],[data-l],[data-c],[data-m],[data-m2],[data-cap],[data-p],[data-q],[data-x]');
+  if (!el) return;
+  handleAction(el.dataset);
+});
+
 render();
-</script></body></html>
+bootstrapBackend();
+</script>
+</body>
+</html>

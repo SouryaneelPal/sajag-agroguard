@@ -147,3 +147,119 @@ def test_ui_mount_and_cors_headers(tmp_path):
     ui_resp = client.get("/ui/ui-prototype.html", headers={"Origin": "http://localhost:3000"})
     assert ui_resp.status_code == 200
     assert ui_resp.headers.get("access-control-allow-origin") == "*"
+
+def test_kvk_cap_blocks_approval_and_sms_until_lowered(tmp_path):
+    client = TestClient(create_app(str(tmp_path / "kvk_cap.db")))
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+
+    # Lower KVK cap below 300 L -> both direct approve and SMS Reply 1 are hard-blocked
+    cap_res = client.post("/api/kvk/cap", json={"kind": "water", "cap": 250}).json()
+    assert cap_res["water_cap"] == 250.0
+    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).status_code == 409
+    sms_resp = client.post("/api/sms/reply", json={"sender": "+910000000001", "text": "1", "dose_id": dose_id})
+    assert sms_resp.status_code == 409
+
+    # KVK lowers dose to 250 L -> now fits within cap and approves cleanly
+    adj = client.post(f"/api/dose/{dose_id}/adjust", json={"amount": 250, "who": "kvk"}).json()
+    assert adj["litres"] == 250.0
+    assert adj["valve_minutes"] == 68.2
+    ok = client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()
+    assert ok["status"] == "approved"
+    assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_demo_reset_restores_cap_and_preserves_audit_chain(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAJAG_DEMO_MODE", "1")       # reset now only works in demo mode
+    client = TestClient(create_app(str(tmp_path / "reset.db")))
+    client.post("/api/kvk/cap", json={"kind": "water", "cap": 200})
+    reset = client.post("/api/demo/reset").json()
+    assert reset["ok"] is True
+    assert client.get("/api/state").json()["water_cap"] == 350.0
+    assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_kvk_cap_cannot_be_raised_above_the_maximum(tmp_path):
+    client = TestClient(create_app(str(tmp_path / "cap_ceiling.db")))
+    for refused_cap in (351, 9999, 0, -5):
+        response = client.post("/api/kvk/cap", json={"kind": "water", "cap": refused_cap})
+        assert response.status_code == 422
+    for refused_text in ("NaN", "Infinity", "1e309"):
+        response = client.post("/api/kvk/cap", content='{"kind": "water", "cap": ' + refused_text + "}",
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+    assert client.post("/api/kvk/cap", json={"kind": "urea", "cap": 91}).status_code == 422
+    assert client.post("/api/kvk/cap", json={"kind": "diesel", "cap": 5}).status_code == 422
+
+    state = client.get("/api/state").json()
+    assert state["water_cap"] == 350.0 and state["urea_cap"] == 90.0
+    refused_entries = [row for row in client.get("/api/audit").json() if row["action"].startswith("REFUSED")]
+    assert len(refused_entries) == 9
+    assert client.post("/api/kvk/cap", json={"kind": "water", "cap": 350}).status_code == 200
+
+
+def test_dose_above_the_maximum_can_never_be_approved(tmp_path):
+    app = create_app(str(tmp_path / "over_max.db"))
+    client = TestClient(app)
+    capped = client.post("/api/dose/propose", json={"zone": 1, "now_pct": -1000}).json()
+    assert capped["litres"] == 350 and capped["capped"]
+
+    # Even a dose written straight into the database above the maximum is blocked,
+    # through both the app button and SMS "Reply 1".
+    for dose_kind, amount, unit in (("water", 400.0, "L"), ("urea", 120.0, "g")):
+        cursor = app.state.conn.execute(
+            "INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
+            (2, dose_kind, amount, unit, 9999.0, 0))
+        app.state.conn.commit()
+        oversized_dose_id = cursor.lastrowid
+        assert client.post(f"/api/dose/{oversized_dose_id}/approve", json={"who": "farmer"}).status_code == 409
+        sms_response = client.post("/api/sms/reply",
+                                   json={"sender": "+910000000001", "text": "1", "dose_id": oversized_dose_id})
+        assert sms_response.status_code == 409
+    assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_lowered_cap_survives_a_restart(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "restart.db")
+    first_client = TestClient(create_app(database_path))
+    assert first_client.post("/api/kvk/cap", json={"kind": "water", "cap": 250}).status_code == 200
+    assert first_client.post("/api/kvk/cap", json={"kind": "urea", "cap": 60}).status_code == 200
+
+    restarted_client = TestClient(create_app(database_path))      # same database file, fresh app
+    restarted_state = restarted_client.get("/api/state").json()
+    assert restarted_state["water_cap"] == 250.0
+    assert restarted_state["urea_cap"] == 60.0
+
+    # A saved cap is never allowed above a maximum that has been lowered since.
+    monkeypatch.setenv("WATER_CAP_L", "200")
+    lowered_maximum_client = TestClient(create_app(database_path))
+    assert lowered_maximum_client.get("/api/state").json()["water_cap"] == 200.0
+
+
+def test_demo_reset_is_refused_when_demo_mode_is_off(tmp_path, monkeypatch):
+    monkeypatch.delenv("SAJAG_DEMO_MODE", raising=False)
+    app = create_app(str(tmp_path / "no_demo.db"))
+    client = TestClient(app)
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+
+    response = client.post("/api/demo/reset")
+    assert response.status_code == 403
+    still_there = app.state.conn.execute("SELECT id FROM doses WHERE id=?", (dose_id,)).fetchone()
+    assert still_there is not None                                  # nothing was deleted
+    actions = [row["action"] for row in client.get("/api/audit").json()]
+    assert any(action.startswith("REFUSED demo reset") for action in actions)
+
+
+def test_demo_reset_works_in_demo_mode_and_is_audited(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAJAG_DEMO_MODE", "1")
+    app = create_app(str(tmp_path / "demo.db"))
+    client = TestClient(app)
+    client.post("/api/dose/propose", json={"zone": 3, "now_pct": 20})
+    client.post("/api/kvk/cap", json={"kind": "water", "cap": 200})
+
+    reset = client.post("/api/demo/reset").json()
+    assert reset["ok"] is True
+    remaining_doses = app.state.conn.execute("SELECT id, zone, amount FROM doses").fetchall()
+    assert remaining_doses == [(reset["dose_id"], 7, 300.0)]        # only the fresh demo dose
+    actions = [row["action"] for row in client.get("/api/audit").json()]
+    assert any(action.startswith("Demo state reset") for action in actions)
+    assert client.get("/api/audit/verify").json()["chain_ok"]

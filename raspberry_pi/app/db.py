@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS cloud_sync_queue(
   next_try REAL NOT NULL,                   -- unix time of next attempt
   created_ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS whitelist(number TEXT PRIMARY KEY, farm TEXT NOT NULL);
+-- Active KVK caps ('water' in L, 'urea' in g), so a lowered cap survives a restart.
+CREATE TABLE IF NOT EXISTS kvk_caps(kind TEXT PRIMARY KEY, cap REAL NOT NULL);
 """
 
 def connect(path="sajag.db"):
