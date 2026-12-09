@@ -1,8 +1,9 @@
 """Reads JSON lines sent by the Arduino Uno over USB (see arduino_uno/water_sensor_bridge).
 
 Wiring:
-    Arduino Uno USB-B port -> any Raspberry Pi USB port.
-    The Uno appears on the Pi as /dev/ttyACM0 (115200 baud).
+    Arduino Uno USB-B port -> any Raspberry Pi USB port, 115200 baud.
+    Our clone Uno (CH340 USB chip) appears as /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0
+    (also reachable as /dev/ttyUSB0). A genuine Uno would appear as /dev/ttyACM0.
     Water sensor S -> Uno A0, + -> Uno 5V, - -> Uno GND (handled by the Uno sketch).
 
 Expected line format, one per second:
@@ -26,7 +27,7 @@ class UnoSerialBridge:
     # Opening the port resets the Uno (DTR line), and it needs about 2 s to boot.
     UNO_RESET_WAIT_SECONDS = 2.0
 
-    def __init__(self, serial_port: str = "/dev/ttyACM0", baud_rate: int = 115200,
+    def __init__(self, serial_port: str = "/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0", baud_rate: int = 115200,
                  read_timeout_seconds: float = 2.0) -> None:
         if serial is None:
             raise SensorNotFoundError("pyserial is not installed. Run setup_pi.sh and activate the venv.")
@@ -35,7 +36,7 @@ class UnoSerialBridge:
         except serial.SerialException as serial_error:
             raise SensorNotFoundError(
                 f"Arduino Uno not found on {serial_port}. Is the USB cable plugged in? "
-                "Check with: ls /dev/ttyACM*"
+                "Check with: ls /dev/serial/by-id/ and ls /dev/ttyUSB*"
             ) from serial_error
         time.sleep(self.UNO_RESET_WAIT_SECONDS)
         self.serial_connection.reset_input_buffer()  # throw away boot noise
