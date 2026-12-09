@@ -357,7 +357,7 @@ const NOTES = {
   review: 'KVK reviews Zone 7 and can lower a dose (300 L -> 250 L), immediately syncing the Farmer card and SMS preview.',
   caps: 'Hard dose caps enforced across Farmer Approve, SMS Reply 1, and FastAPI POST /api/kvk/cap.',
   audit: 'Append-only tamper-evident chain (live SHA-256 hashes from SQLite when connected to FastAPI).',
-  trial: 'Blinded 40-pot trial: submitted observations are locked with timestamps; new entries append without overwriting.'
+  trial: 'Blinded 40-pot trial: observations are saved in this browser (demo) with timestamps; new entries append without overwriting. Not yet stored on the Pi or in the audit log.'
 };
 
 const DEFAULT_STATE = {
@@ -667,8 +667,11 @@ function farmer() {
   }
 
   if (tb === 'soil') {
+    const soilHeading = S.soilLive && S.soilLive.demo_value
+      ? 'Demo values (backend not connected, not a real result)'
+      : 'Live Phase 0 API Result';
     const liveInfo = S.soilLive
-      ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>Live Phase 0 API Result</h3><div class="mono">${escapeHtml(JSON.stringify(S.soilLive))}</div></div>`
+      ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>${soilHeading}</h3><div class="mono">${escapeHtml(JSON.stringify(S.soilLive))}</div></div>`
       : '';
     return hero('wa', t('soilHero1'), t('soilHero2'), '')
       + `<div class="card"><h3>Salinity-Veto Crop Ranking (pH 6.5, EC 2.0 dS/m)</h3>`
@@ -734,7 +737,7 @@ function fpo() {
           + `<div class="tg"><button class="${isMock ? 'on' : ''}" data-m="${h[0]}">Mock</button><button class="${!isMock ? 'on' : ''}" data-m2="${h[0]}">Real</button></div></div>`;
       }).join('')
       + `</div><div class="card"><h3>Pod health</h3>`
-      + `<div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used</b></div>`
+      + `<div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used (demo value)</b></div>`
       + `<div class="row"><span>Watchdog</span>${tag('ok', 'Running')}</div></div>`;
   }
   return me();
@@ -766,7 +769,7 @@ function kvk() {
   }
   const scoredCount = Object.keys(S.pots).filter(k => Array.isArray(S.pots[k]) && S.pots[k].length > 0).length;
   return `<div class="card"><h3>Blinded pot trial: daily scoring</h3>`
-    + `<div class="mut">Today: ${scoredCount} of 40 scored. Submitted entries are locked with timestamps; new entries append without overwriting.</div></div>`
+    + `<div class="mut">Today: ${scoredCount} of 40 scored. Entries are saved in this browser (demo) with timestamps; new entries append without overwriting.</div></div>`
     + `<div class="pots">`
     + Array.from({ length: 40 }, (_, i) => {
       const code = 'P' + (i + 1);
@@ -798,14 +801,14 @@ function sheet() {
       ['Marks or holes', 'None', 'Yes']
     ];
     return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Pot ${S.potSel}: blinded observation</h3>`
-      + `<p class="mut">Group names and pod outputs are hidden. Existing entries are locked; new saves append with a timestamp.</p>`
+      + `<p class="mut">Group names and pod outputs are hidden. Entries are saved in this browser (demo); new saves append with a timestamp.</p>`
       + (history.length
-        ? `<h3>Locked entries (${history.length})</h3>`
-          + history.map((ent, idx) => `<div class="locked-entry"><b>🔒 #${idx + 1} [${ent.ts}]</b> — Leaf: ${ent.leaf}, Water: ${ent.water}, Marks: ${ent.marks}</div>`).join('')
+        ? `<h3>Saved entries in this browser (demo) (${history.length})</h3>`
+          + history.map((ent, idx) => `<div class="locked-entry"><b>#${idx + 1} [${ent.ts}]</b> — Leaf: ${ent.leaf}, Water: ${ent.water}, Marks: ${ent.marks}</div>`).join('')
         : '')
       + `<h3>${history.length ? 'Append new timestamped observation' : 'Record initial observation'}</h3>`
       + questions.map((q, i) => `<h3>${q[0]}</h3><div class="tg">${[q[1], q[2]].map((o, j) => `<button data-q="${i}${j}" class="${(S.q || {})[i] === j ? 'on' : ''}">${o}</button>`).join('')}</div>`).join('')
-      + `<button class="btn" data-a="psave">${history.length ? 'Append locked entry' : 'Save & lock score'}</button>`
+      + `<button class="btn" data-a="psave">${history.length ? 'Append entry (saved in this browser, demo)' : 'Save score (in this browser, demo)'}</button>`
       + `<button class="btn o" data-a="x">Close</button></div></div>`;
   }
   return '';
@@ -1072,8 +1075,8 @@ async function handleAction(d) {
       };
       S.pots[code].push(entry);
       S.sh = '';
-      log('scorer', `Appended locked entry #${S.pots[code].length} for ${code} at ${ts} (group hidden)`);
-      S.toast = `Saved locked observation #${S.pots[code].length} for ${code}.`;
+      log('scorer', `Appended entry #${S.pots[code].length} for ${code} at ${ts} (group hidden, saved in this browser, demo)`);
+      S.toast = `Saved observation #${S.pots[code].length} for ${code} in this browser (demo).`;
     } else if (a === 'flush_now') {
       let flushSucceeded = true;
       if (S.apiLive) {
@@ -1103,7 +1106,7 @@ async function handleAction(d) {
         }).catch(e => ({ error: e.message }));
         await refreshLiveAuditAndQueue();
       } else {
-        S.soilLive = { result: 'Check with KVK', conflict: true, confidence: 0.56 };
+        S.soilLive = { demo_value: true, result: 'Check with KVK', conflict: true, confidence: 0.56 };
       }
     } else if (d.a === 'run_jar') {
       if (S.apiLive) {
@@ -1113,7 +1116,7 @@ async function handleAction(d) {
         }).catch(e => ({ error: e.message }));
         await refreshLiveAuditAndQueue();
       } else {
-        S.soilLive = { usda_class: 'Loam', drain_class: 'Loamy', complete_48h: true };
+        S.soilLive = { demo_value: true, usda_class: 'Loam', drain_class: 'Loamy', complete_48h: true };
       }
     } else if (a === 'run_cal') {
       if (S.apiLive) {
@@ -1123,7 +1126,7 @@ async function handleAction(d) {
         }).catch(e => ({ error: e.message }));
         await refreshLiveAuditAndQueue();
       } else {
-        S.soilLive = { calibrated: { ph: 6.5, N: 210 }, maize_vetoed: true };
+        S.soilLive = { demo_value: true, calibrated: { ph: 6.5, N: 210 }, maize_vetoed: true };
       }
     } else if (a === 'exp') {
       S.toast = 'Your DPDP data export bundle is ready (demo).';
