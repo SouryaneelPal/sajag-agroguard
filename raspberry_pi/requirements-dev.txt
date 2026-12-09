@@ -2,4 +2,5 @@
 # They are not needed on the Pi for normal running.
 -r requirements.txt
 pytest>=8.0      # runs the hardware-free tests in unit_tests/
+httpx>=0.28      # needed by FastAPI's TestClient in unit_tests/test_core.py
 ruff>=0.6        # finds mistakes such as unused imports and undefined names
