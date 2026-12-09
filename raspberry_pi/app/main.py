@@ -3,7 +3,10 @@ Run from raspberry_pi/:   uvicorn app.main:app --reload
 UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs
 
 Database file: raspberry_pi/data/sajag.db by default. Set the SAJAG_DB_PATH
-environment variable to use a different file."""
+environment variable to use a different file.
+
+Demo mode: POST /api/demo/reset deletes doses, unsent SMS and the cloud sync
+queue, so it only works when SAJAG_DEMO_MODE=1 is set (off by default)."""
 import json
 import math
 import os
@@ -299,6 +302,12 @@ def create_app(db_path=None):
 
     @app.post("/api/demo/reset")
     def demo_reset():
+        """Wipes doses, unsent SMS and the cloud sync queue, so it is refused (HTTP 403)
+        unless SAJAG_DEMO_MODE=1. Checked on every call, not only at start-up.
+        The audit log is never wiped (its triggers forbid it)."""
+        if os.getenv("SAJAG_DEMO_MODE") != "1":
+            audited("system", "REFUSED demo reset: demo mode is off (set SAJAG_DEMO_MODE=1)")
+            raise HTTPException(403, "Demo reset is only allowed in demo mode (SAJAG_DEMO_MODE=1)")
         state["online"] = True
         state["water_cap"] = cap_maximums["water"]
         state["urea_cap"] = cap_maximums["urea"]
@@ -311,7 +320,7 @@ def create_app(db_path=None):
         cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
                               (7, "water", 300.0, "L", cap_maximums["water"], 0))
         conn.commit()
-        audited("system", "Demo state reset")
+        audited("system", "Demo state reset (demo mode): doses, unsent SMS and sync queue cleared")
         return {"ok": True, "dose_id": cursor.lastrowid}
 
     @app.post("/api/sms/reply")

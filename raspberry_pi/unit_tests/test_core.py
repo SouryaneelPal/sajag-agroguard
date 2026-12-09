@@ -168,7 +168,8 @@ def test_kvk_cap_blocks_approval_and_sms_until_lowered(tmp_path):
     assert client.get("/api/audit/verify").json()["chain_ok"]
 
 
-def test_demo_reset_restores_cap_and_preserves_audit_chain(tmp_path):
+def test_demo_reset_restores_cap_and_preserves_audit_chain(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAJAG_DEMO_MODE", "1")       # reset now only works in demo mode
     client = TestClient(create_app(str(tmp_path / "reset.db")))
     client.post("/api/kvk/cap", json={"kind": "water", "cap": 200})
     reset = client.post("/api/demo/reset").json()
@@ -232,3 +233,33 @@ def test_lowered_cap_survives_a_restart(tmp_path, monkeypatch):
     monkeypatch.setenv("WATER_CAP_L", "200")
     lowered_maximum_client = TestClient(create_app(database_path))
     assert lowered_maximum_client.get("/api/state").json()["water_cap"] == 200.0
+
+
+def test_demo_reset_is_refused_when_demo_mode_is_off(tmp_path, monkeypatch):
+    monkeypatch.delenv("SAJAG_DEMO_MODE", raising=False)
+    app = create_app(str(tmp_path / "no_demo.db"))
+    client = TestClient(app)
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+
+    response = client.post("/api/demo/reset")
+    assert response.status_code == 403
+    still_there = app.state.conn.execute("SELECT id FROM doses WHERE id=?", (dose_id,)).fetchone()
+    assert still_there is not None                                  # nothing was deleted
+    actions = [row["action"] for row in client.get("/api/audit").json()]
+    assert any(action.startswith("REFUSED demo reset") for action in actions)
+
+
+def test_demo_reset_works_in_demo_mode_and_is_audited(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAJAG_DEMO_MODE", "1")
+    app = create_app(str(tmp_path / "demo.db"))
+    client = TestClient(app)
+    client.post("/api/dose/propose", json={"zone": 3, "now_pct": 20})
+    client.post("/api/kvk/cap", json={"kind": "water", "cap": 200})
+
+    reset = client.post("/api/demo/reset").json()
+    assert reset["ok"] is True
+    remaining_doses = app.state.conn.execute("SELECT id, zone, amount FROM doses").fetchall()
+    assert remaining_doses == [(reset["dose_id"], 7, 300.0)]        # only the fresh demo dose
+    actions = [row["action"] for row in client.get("/api/audit").json()]
+    assert any(action.startswith("Demo state reset") for action in actions)
+    assert client.get("/api/audit/verify").json()["chain_ok"]
