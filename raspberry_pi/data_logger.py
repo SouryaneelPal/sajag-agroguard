@@ -5,6 +5,11 @@ and appends one row per reading to a CSV file in logs/, together with a timestam
 and the GPS position. Sensors that are not connected are skipped with a message
 instead of crashing the program, and an empty cell is written for them.
 
+Each reading is ALSO saved in the backend's SQLite database (table sensor_readings),
+so the web app can show it at GET /api/readings/latest. The database file is the same
+one the web app uses: SAJAG_DB_PATH if set, otherwise raspberry_pi/data/sajag.db.
+Only sensors that really gave values that cycle get a database row, marked simulated = 0.
+
 Sensors used (see docs/wiring.md for full wiring):
     HW-290 (MPU-6050, BMP180, HMC5883L) on I2C bus 1
     NEO-6M GPS on /dev/serial0
@@ -15,6 +20,7 @@ Run from the raspberry_pi/ folder with the venv active:
     python data_logger.py                 # uses the interval from config.yaml
     python data_logger.py --interval 10   # override the interval
     python data_logger.py --once          # take a single reading and exit
+    python data_logger.py --no-database   # CSV only, skip the SQLite database
 Stop with Ctrl+C. Each run creates a new file, e.g. logs/agroguard_20261205_164500.csv
 """
 
@@ -26,6 +32,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from app import db as sajag_database
 from sensors.common import RASPBERRY_PI_FOLDER, SensorNotFoundError, load_config
 from sensors.gps_neo6m import GPSNeo6M
 from sensors.hw290_motion import HW290Module
@@ -57,6 +64,37 @@ CSV_COLUMNS = [
     "water_sensor_raw_value",
     "water_sensor_voltage",
 ]
+
+
+# Which CSV columns belong to which sensor in the database. The keys inside each group are
+# the names used in sensor_readings.values_json and in GET /api/readings/latest.
+DATABASE_SENSOR_FIELDS = {
+    "gps": {
+        "has_fix": "gps_has_fix",
+        "latitude_degrees": "latitude_degrees",
+        "longitude_degrees": "longitude_degrees",
+        "altitude_metres": "gps_altitude_metres",
+        "satellites_in_use": "gps_satellites_in_use",
+        "satellites_in_view": "gps_satellites_in_view",
+        "hdop": "gps_hdop",
+    },
+    "mpu6050": {
+        "acceleration_x_g": "acceleration_x_g",
+        "acceleration_y_g": "acceleration_y_g",
+        "acceleration_z_g": "acceleration_z_g",
+        "rotation_x_degrees_per_second": "rotation_x_degrees_per_second",
+        "rotation_y_degrees_per_second": "rotation_y_degrees_per_second",
+        "rotation_z_degrees_per_second": "rotation_z_degrees_per_second",
+        "chip_temperature_celsius": "mpu6050_chip_temperature_celsius",
+    },
+    "bmp180": {
+        "air_temperature_celsius": "bmp180_air_temperature_celsius",
+        "pressure_hectopascals": "bmp180_pressure_hectopascals",
+    },
+    "hmc5883l": {"heading_degrees": "compass_heading_degrees"},
+    "hcsr04": {"distance_centimetres": "ultrasonic_distance_centimetres"},
+    "water_sensor": {"raw_value": "water_sensor_raw_value", "voltage": "water_sensor_voltage"},
+}
 
 
 def connect_sensors(config: dict) -> dict:
@@ -175,6 +213,38 @@ def take_one_reading(connected_sensors: dict) -> dict:
     return row
 
 
+def database_rows_from_reading(row: dict) -> list[tuple[str, dict]]:
+    """Split one CSV row into (sensor name, values) pairs for the database.
+
+    Blank cells are left out, and a sensor with no values at all this cycle gets no row,
+    so a missing or failed sensor is skipped rather than stored as zeros or guesses."""
+    database_rows = []
+    for sensor_name, field_to_column in DATABASE_SENSOR_FIELDS.items():
+        sensor_values = {field_name: row[column_name] for field_name, column_name in field_to_column.items()
+                         if row.get(column_name, "") != ""}
+        if sensor_values:
+            database_rows.append((sensor_name, sensor_values))
+    return database_rows
+
+
+def save_reading_to_database(database_connection, row: dict) -> list[str]:
+    """Save one logging cycle. Returns the names of the sensors that were saved.
+    Everything the logger reads comes from real hardware, so simulated is always 0 here."""
+    saved_sensor_names = []
+    for sensor_name, sensor_values in database_rows_from_reading(row):
+        sajag_database.save_sensor_reading(database_connection, row["timestamp_local"], sensor_name,
+                                           sensor_values, simulated=False)
+        saved_sensor_names.append(sensor_name)
+    return saved_sensor_names
+
+
+def open_database():
+    """Open the same SQLite file the web app uses (SAJAG_DB_PATH or raspberry_pi/data/sajag.db)."""
+    database_path = sajag_database.database_path_from_environment()
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    return sajag_database.connect(str(database_path)), database_path
+
+
 def close_sensors(connected_sensors: dict) -> None:
     for sensor in connected_sensors.values():
         try:
@@ -187,6 +257,8 @@ def main() -> None:
     argument_parser = argparse.ArgumentParser(description="Sajag AgroGuard CSV data logger")
     argument_parser.add_argument("--interval", type=float, help="seconds between readings (overrides config.yaml)")
     argument_parser.add_argument("--once", action="store_true", help="take one reading and exit")
+    argument_parser.add_argument("--no-database", action="store_true",
+                                 help="write the CSV only, not the SQLite database")
     arguments = argument_parser.parse_args()
 
     config = load_config()
@@ -200,7 +272,12 @@ def main() -> None:
     log_folder = RASPBERRY_PI_FOLDER / config["logging"]["log_folder"]
     log_folder.mkdir(parents=True, exist_ok=True)
     log_file_path: Path = log_folder / f"agroguard_{datetime.now():%Y%m%d_%H%M%S}.csv"
-    print(f"\nLogging every {log_interval_seconds:g} s to {log_file_path}. Press Ctrl+C to stop.\n")
+    print(f"\nLogging every {log_interval_seconds:g} s to {log_file_path}. Press Ctrl+C to stop.")
+    database_connection = None
+    if not arguments.no_database:
+        database_connection, database_path = open_database()
+        print(f"Also saving each reading in the database {database_path}")
+    print()
 
     try:
         with log_file_path.open("w", newline="", encoding="utf-8") as log_file:
@@ -212,6 +289,8 @@ def main() -> None:
                 csv_writer.writerow(row)
                 # Flush every row so a sudden power cut in the field loses at most one reading.
                 log_file.flush()
+                if database_connection is not None:
+                    save_reading_to_database(database_connection, row)
                 print(
                     f"{row['timestamp_local']}  fix={row['gps_has_fix']}  "
                     f"distance={row['ultrasonic_distance_centimetres']} cm  "
@@ -226,6 +305,8 @@ def main() -> None:
         print("\nLogger stopped by user.")
     finally:
         close_sensors(connected_sensors)
+        if database_connection is not None:
+            database_connection.close()
         print(f"Data saved in {log_file_path}")
 
 

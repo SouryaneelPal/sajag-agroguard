@@ -41,7 +41,7 @@ crop rows, so it can check plants and soil without trampling the crop.
 | HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | ✅ Have | `sensors/hw290_motion.py` |
 | u-blox NEO-6M GPS | ✅ Have | `sensors/gps_neo6m.py` |
 | HC-SR04 ultrasonic | ✅ Have | `sensors/ultrasonic_hcsr04.py` |
-| Water / rain sensor + Arduino Uno | ✅ Have | `arduino_uno/`, `sensors/uno_serial_bridge.py` |
+| Water / rain sensor + Arduino Uno (also runs the timed valve; LED stands in) | ✅ Have | `arduino_uno/`, `sensors/uno_serial_bridge.py`, `sensors/uno_valve_control.py` |
 | ESP32 DevKit V1 | ✅ Have | `esp32_crawler/blink_test/` |
 | MLX90614, NoIR camera + webcam, RS485 soil probe, pH kit, BME280, BH1750, MiCS-6814 + ADS1115, 2x ENS160 + AHT21, piezo mic, HX711 + load cell, YF-S201, 4G module | 🛒 To buy | placeholders in `sensors/` |
 | Gearmotors + encoders, Cytron MDD10A | 🛒 To buy | `esp32_crawler/motor_control/` (skeleton) |
@@ -61,7 +61,8 @@ raspberry_pi/
   tests/               one runnable test per sensor, prints readings every second
   unit_tests/          hardware-free pytest tests (run automatically by CI)
 arduino_uno/
-  water_sensor_bridge/ Uno sketch: water sensor -> JSON lines over USB
+  water_sensor_bridge/ Uno sketch: water sensor -> JSON lines over USB, plus the timed
+                       valve (DOSE / STOP / HEARTBEAT commands, see docs/hardware_status.md)
 esp32_crawler/
   blink_test/          first ESP32 test (on-board LED)
   motor_control/       crawler motor pin plan and structure (TODO, motors not bought)
@@ -115,6 +116,12 @@ data never ends up on GitHub by accident.
   2.2 kΩ from GPIO24 to GND, ≈3.4 V at the GPIO). Echo outputs 5 V. Never connect it directly.
 - The Arduino Uno is a 5 V board. Only connect it to the Pi by **USB**, never
   pin-to-pin, unless you use a level shifter.
+- **The Uno's timed valve protects itself:** it starts closed after every power-on or
+  reset, refuses any dose over 5,728 s (the 350 L cap at 55 drippers × 4 L/h), and
+  closes if the Pi sends no `HEARTBEAT` for 10 s. Tested with the built-in LED on
+  9 Dec 2026 (results in [docs/hardware_status.md](docs/hardware_status.md)).
+- **Never put a real valve on Uno pin 13.** The bootloader blinks pin 13 after every
+  reset, which would briefly open the valve. The LED on pin 13 only stands in for testing.
 - The ESP32 is also 3.3 V only. Motor encoders powered from 5 V need dividers too.
 - **Power the Pi with a good 5 V 3 A USB-C supply** (the official one is best).
   Weak supplies cause random crashes and SD card corruption. A lightning-bolt

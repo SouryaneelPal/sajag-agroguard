@@ -14,3 +14,10 @@ import pytest
 def skip_real_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     """Drivers sleep to let real chips settle; fake chips don't need it, so tests stay fast."""
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
+
+
+@pytest.fixture(autouse=True)
+def keep_test_databases_out_of_the_repo(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """Anything that opens the default database (data_logger.main(), create_app() with no
+    path) gets a throw-away file in tmp_path, never raspberry_pi/data/sajag.db."""
+    monkeypatch.setenv("SAJAG_DB_PATH", str(tmp_path / "test_default.db"))

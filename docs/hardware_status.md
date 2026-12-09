@@ -14,6 +14,7 @@ and recorded the result.
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
+| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below); not tested through the Pi yet |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -82,6 +83,66 @@ dipped halfway into water.
 - This sensor only shows water / no water and a rough depth. It is not
   calibrated to any unit, and the wet reading creeps up for a while after dipping.
 - Its bare tracks corrode if left wet and powered: dry it after each test.
+
+## Uno timed valve + heartbeat test notes (9 Dec 2026)
+
+No valve or pump is connected. The Uno's built-in "L" LED (pin 13) stands in for
+the valve: LED on = valve open. The same `water_sensor_bridge` sketch also keeps
+sending the water reading every second, now with a `"valve":"open"|"closed"` field.
+
+Commands the Pi can send (one text line each, 115200 baud). The Uno answers every
+command with one JSON line:
+
+| Command | What the Uno does | Reply `result` |
+|---|---|---|
+| `DOSE <seconds>` | Opens the valve, closes it by itself after that many seconds | `accepted`, or `refused` with a reason |
+| `STOP` | Closes the valve at once (also fine if already closed) | `closed` |
+| `HEARTBEAT` | "The Pi is still alive"; the reply says if the valve is open | `accepted` |
+| anything else | Nothing | `refused` (`"reply":"UNKNOWN"`) |
+
+When the Uno closes the valve by itself it sends an event line, for example
+`{"device":"uno","event":"valve closed","reason":"heartbeat lost","open_ms":10000}`.
+The reason is either `dose complete` or `heartbeat lost`.
+
+Safety limits, built into the Uno so they still hold if the Pi software has a bug:
+
+- **Closed at power-on and after every reset.** `setup()` closes the valve before doing anything else.
+- **Longest dose: 5,728 s (95.5 min).** That is the 350 L KVK cap at 55 drippers × 4 L/h
+  (350 ÷ 220 L/h = 5,727.3 s, rounded up). The usual 300 L dose takes 82 min, so it fits.
+  `DOSE 6000` is refused. If the dripper count, flow or cap changes, update
+  `MAXIMUM_VALVE_SECONDS` in the sketch and in `sensors/uno_valve_control.py`; a unit test checks they match.
+- **Heartbeat timeout: 10 s.** While the valve is open, the Pi must send `HEARTBEAT` at
+  least every 10 s. If the Pi crashes or the cable is pulled, the valve closes by itself.
+- **One dose at a time.** A second `DOSE` while one is running is refused; send `STOP` first.
+- **Do not put a real valve on pin 13.** The Uno's bootloader blinks pin 13 for a moment
+  after every reset, which would briefly open a real valve. Move it to another pin first.
+
+The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). It is **not**
+connected to farmer approval yet.
+
+Test set-up: Uno on the Mac's USB (`/dev/cu.usbserial-10`), sketch uploaded with
+`arduino-cli`, driven by `UnoValveController`. The whole test was run three times.
+Times are measured on the Mac from sending the command; `open_ms` is the Uno's own count.
+
+| Step | Expected | Result (3 runs) |
+|---|---|---|
+| a. Start-up | `"started"` line, valve closed | Valve read `closed` in all 3 runs. `"started"` line received in run 2; see the note below for runs 1 and 3 |
+| b. `DOSE 5` + heartbeats every 3 s | accepted, closes after 5 s | Pass ×3: `dose complete` after 5.02 s, `open_ms` 5000 |
+| c. `DOSE 30`, no heartbeats | closes ~10 s later | Pass ×3: `heartbeat lost` after 10.01–10.03 s, `open_ms` 10000 |
+| d. `DOSE 30` + heartbeats, `STOP` after ~4 s | closes at once | Pass ×3: `closed` reply 0.010 s after `STOP` (dose ran 4.02–4.03 s); next heartbeat said `closed` |
+| e. `DOSE 6000` | refused | Pass ×3: the Python helper refused before sending; sent straight to the Uno anyway, it replied `refused`, `over maximum`, `maximum_seconds` 5728 |
+| f. `DOSE 5` twice | second refused | Pass ×3: second reply `dose already running, send STOP first`; first dose completed after 5 s |
+| g. Water readings throughout | one per second, `valve` field right | Runs 2 and 3: 31 and 35 readings, all exactly 1,000 ms apart. Run 1: 34 readings with one 2,000 ms gap (one line lost). 24 readings said `open` in every run, matching the dose times (5 + 10 + 4 + 5 s) |
+
+- Runs 1 and 3 opened the port straight after an upload. Each time, the first line
+  (the `"started"` line) arrived unreadable and was skipped. In run 1 one water
+  line was also lost (the gap in step g). Opening the port eight more times without
+  an upload gave a clean `"started"` line every time, so the cause looks like left-over
+  bytes from the upload. It is not fully explained yet. The valve was never affected:
+  it read `closed` throughout. In normal use the driver throws away the first 2 s anyway.
+- The times in the table come from the Uno's replies and events. The LED itself
+  was not timed.
+- Still to do: repeat this test with the Uno plugged into the Pi.
 
 ## To buy
 

@@ -44,11 +44,27 @@ def put_word(registers: dict[int, int], start_register: int, value: int) -> None
 
 
 class FakeSerialPort:
-    """Behaves like serial.Serial for readline / in_waiting, fed from a list of lines."""
+    """Behaves like serial.Serial for readline / in_waiting / write, fed from a list of lines.
 
-    def __init__(self, lines: list[bytes]) -> None:
+    replies_by_command lets a test play the Uno's part: when the code under test writes
+    a command (e.g. b"STOP\n"), the matching reply lines are queued to be read next.
+    Everything written is kept in written_bytes so a test can check what was sent.
+    """
+
+    def __init__(self, lines: list[bytes], replies_by_command: dict[str, list[bytes]] | None = None) -> None:
         self.lines_still_to_send = list(lines)
+        self.replies_by_command = replies_by_command or {}
+        self.written_bytes: list[bytes] = []
         self.closed = False
+
+    def write(self, data: bytes) -> int:
+        self.written_bytes.append(data)
+        command_text = data.decode("ascii").strip()
+        self.lines_still_to_send.extend(self.replies_by_command.get(command_text, []))
+        return len(data)
+
+    def flush(self) -> None:
+        pass  # nothing is buffered in the fake port
 
     @property
     def in_waiting(self) -> int:
