@@ -147,3 +147,31 @@ def test_ui_mount_and_cors_headers(tmp_path):
     ui_resp = client.get("/ui/ui-prototype.html", headers={"Origin": "http://localhost:3000"})
     assert ui_resp.status_code == 200
     assert ui_resp.headers.get("access-control-allow-origin") == "*"
+
+def test_kvk_cap_blocks_approval_and_sms_until_lowered(tmp_path):
+    client = TestClient(create_app(str(tmp_path / "kvk_cap.db")))
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+
+    # Lower KVK cap below 300 L -> both direct approve and SMS Reply 1 are hard-blocked
+    cap_res = client.post("/api/kvk/cap", json={"kind": "water", "cap": 250}).json()
+    assert cap_res["water_cap"] == 250.0
+    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).status_code == 409
+    sms_resp = client.post("/api/sms/reply", json={"sender": "+910000000001", "text": "1", "dose_id": dose_id})
+    assert sms_resp.status_code == 409
+
+    # KVK lowers dose to 250 L -> now fits within cap and approves cleanly
+    adj = client.post(f"/api/dose/{dose_id}/adjust", json={"amount": 250, "who": "kvk"}).json()
+    assert adj["litres"] == 250.0
+    assert adj["valve_minutes"] == 68.2
+    ok = client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()
+    assert ok["status"] == "approved"
+    assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_demo_reset_restores_cap_and_preserves_audit_chain(tmp_path):
+    client = TestClient(create_app(str(tmp_path / "reset.db")))
+    client.post("/api/kvk/cap", json={"kind": "water", "cap": 200})
+    reset = client.post("/api/demo/reset").json()
+    assert reset["ok"] is True
+    assert client.get("/api/state").json()["water_cap"] == 350.0
+    assert client.get("/api/audit/verify").json()["chain_ok"]
