@@ -143,6 +143,15 @@ def create_app(db_path=None):
     #      record the logged-in user, not a name typed into the request body.
     #   5. Protect POST /api/signal and the /api/sync/* endpoints too: today anyone can
     #      switch the app online/offline or add items to the cloud sync queue.
+    #   6. Protect the KVK and demo endpoints added on Day 2:
+    #      - POST /api/kvk/cap: anyone can LOWER a cap (raising above the maximum is
+    #        already refused), which would block every approval. Only a KVK login
+    #        should be able to change caps.
+    #      - POST /api/dose/{dose_id}/adjust: anyone can lower a dose, and its "who" is
+    #        caller-supplied, so the audit log can name someone who never acted.
+    #      - POST /api/demo/reset: wipes doses, unsent SMS and the sync queue. Already
+    #        refused unless SAJAG_DEMO_MODE=1; must stay off on a real farm.
+    #      - GET /api/state: shows the online status, caps and latest dose to anyone.
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
