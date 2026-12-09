@@ -1,5 +1,12 @@
 """Phase 0: soil map (IDW) and crop ranking. Crop ranges below are EXAMPLES
-only; replace them with values agreed with your KVK."""
+only; replace them with values agreed with your KVK.
+
+Sources and status:
+    The ICAR soil-type profiles (ICAR_TYPES) and the crop pH / EC ranges (CROPS)
+    in this file are example values, not checked against any published source.
+    They must be confirmed with our KVK and checked against ICAR / NBSS&LUP
+    references before any result is shown to a farmer as advice.
+"""
 
 def idw(points, target_x, target_y, power=2):
     """points = [(px, py, value)]. z = sum(w*z) / sum(w), w = 1 / d^p."""
