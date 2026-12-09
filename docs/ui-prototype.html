@@ -383,6 +383,8 @@ const DEFAULT_STATE = {
   soilLive: null,
   saved: 'just now',
   toast: '',
+  toastIsError: false,
+  fieldSimulated: false,
   apiLive: false,
   chainOk: true
 };
@@ -400,7 +402,7 @@ try {
     const parsed = JSON.parse(raw);
     S = Object.assign(cloneDefault(), parsed);
   }
-} catch (e) {}
+} catch (e) { /* saved state unreadable or storage unavailable: start from defaults */ }
 
 const t = (k, ...args) => {
   const entry = (T[S.lang] || T.en)[k] || T.en[k];
@@ -415,7 +417,7 @@ function initSmsIfEmpty() {
 initSmsIfEmpty();
 
 function save() {
-  try { localStorage.setItem('sajag_v2', JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem('sajag_v2', JSON.stringify(S)); } catch (e) { /* storage full or unavailable */ }
   S.saved = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -434,6 +436,20 @@ if (!S.aud.length) {
 
 const API_BASE = window.location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8000';
 
+// Text from the backend (error messages, audit entries) can contain anything a caller
+// typed, so it is escaped before it goes into innerHTML.
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+// Show the backend's own message on screen instead of hiding the error.
+function showBackendError(actionDescription, error) {
+  S.toast = `${actionDescription} failed: ${error.message}`;
+  S.toastIsError = true;
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(API_BASE + path, {
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
@@ -441,7 +457,10 @@ async function api(path, opts = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.detail || `HTTP ${res.status}`);
+    const detailText = Array.isArray(data.detail)
+      ? data.detail.map(problem => problem.msg || JSON.stringify(problem)).join('; ')
+      : data.detail;
+    const err = new Error(detailText || `HTTP ${res.status}`);
     err.status = res.status;
     err.data = data;
     throw err;
@@ -468,7 +487,9 @@ async function refreshLiveAuditAndQueue() {
     }
     S.chainOk = Boolean(verifyRes.chain_ok);
     S.pend = Math.max(S.outbox.length, qRes.pending || 0);
-  } catch (e) {}
+  } catch (error) {
+    if (!S.toast) showBackendError('Refreshing the audit log and queue', error);
+  }
 }
 
 async function bootstrapBackend() {
@@ -478,12 +499,18 @@ async function bootstrapBackend() {
     S.apiLive = true;
     S.off = !health.online;
 
-    const field = await api('/api/field');
-    if (field && Array.isArray(field.zones) && field.zones.length === 24) {
-      S.zones = field.zones.map(z => z.status || (z.moisture_pct < 20 ? 'ba' : z.moisture_pct < 25 ? 'wa' : 'ok'));
+    const fieldZones = await api('/api/field');           // a plain list of 24 zones
+    if (Array.isArray(fieldZones) && fieldZones.length === 24) {
+      S.zones = fieldZones.map(zone => zone.moisture_pct < 20 ? 'ba' : zone.moisture_pct < 25 ? 'wa' : 'ok');
+      S.fieldSimulated = fieldZones.some(zone => zone.simulated === true);
     }
 
-    const st = await api('/api/state').catch(() => null);
+    let st = null;
+    try {
+      st = await api('/api/state');
+    } catch (error) {
+      showBackendError('Loading caps and the latest dose', error);
+    }
     if (st) {
       if (typeof st.water_cap === 'number') S.caps.water = st.water_cap;
       if (typeof st.urea_cap === 'number') S.caps.urea = st.urea_cap;
@@ -607,7 +634,10 @@ function farmer() {
   if (tb === 'map') {
     const z = S.sel;
     const k = S.zones[z];
-    return `<div class="grid">`
+    const dataLabel = S.fieldSimulated
+      ? `<div class="row"><span>Zone data</span>${tag('wa', 'Simulated data')}</div>`
+      : `<div class="row"><span>Zone data</span>${tag('in', 'Demo data (backend not connected)')}</div>`;
+    return dataLabel + `<div class="grid">`
       + S.zones.map((v, i) => `<button class="z ${v} ${i === z ? 'sel' : ''}" data-z="${i}">${{ ok: '✓', wa: '!', ba: '✕' }[v]}${i + 1}</button>`).join('')
       + `</div><div class="card" style="margin-top:10px"><h3>Zone ${z + 1}</h3>${tag(k)}`
       + `<p style="margin:8px 0 0">${k === 'ba' ? 'Heat and soil both say thirsty. Water needed.' : k === 'wa' ? 'One sense is worried. We will look again next scan before acting.' : 'Nothing to do.'}</p></div>`;
@@ -638,7 +668,7 @@ function farmer() {
 
   if (tb === 'soil') {
     const liveInfo = S.soilLive
-      ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>Live Phase 0 API Result</h3><div class="mono">${JSON.stringify(S.soilLive)}</div></div>`
+      ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>Live Phase 0 API Result</h3><div class="mono">${escapeHtml(JSON.stringify(S.soilLive))}</div></div>`
       : '';
     return hero('wa', t('soilHero1'), t('soilHero2'), '')
       + `<div class="card"><h3>Salinity-Veto Crop Ranking (pH 6.5, EC 2.0 dS/m)</h3>`
@@ -731,7 +761,7 @@ function kvk() {
     return `<div class="card"><h3>Audit log</h3>`
       + `${tag(S.chainOk ? 'ok' : 'ba', S.chainOk ? 'Chain verified' : 'Chain broken')} `
       + `<span class="mut" style="font-size:12px">${S.aud.length} entries, append-only (${S.apiLive ? 'live SQLite SHA-256' : 'demo hash'})</span>`
-      + S.aud.slice().reverse().map(a => `<div class="row" style="display:block"><b>${a.t}</b> ${a.who}: ${a.act}<div class="mono">prev ${a.p} → ${a.h}</div></div>`).join('')
+      + S.aud.slice().reverse().map(a => `<div class="row" style="display:block"><b>${escapeHtml(a.t)}</b> ${escapeHtml(a.who)}: ${escapeHtml(a.act)}<div class="mono">prev ${escapeHtml(a.p)} → ${escapeHtml(a.h)}</div></div>`).join('')
       + `</div>`;
   }
   const scoredCount = Object.keys(S.pots).filter(k => Array.isArray(S.pots[k]) && S.pots[k].length > 0).length;
@@ -786,7 +816,7 @@ function render() {
   const ph = $('#ph');
   ph.classList.toggle('desktop-wide', S.role !== 'Farmer');
   ph.innerHTML = chips()
-    + `<div class="scr">${view()}${S.toast ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><b>${S.toast}</b></div>` : ''}</div>`
+    + `<div class="scr">${view()}${S.toast ? `<div class="card" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>` : ''}</div>`
     + `<div class="tabs">${nav}</div>`
     + sheet();
 
@@ -801,6 +831,7 @@ function render() {
 
 async function handleAction(d) {
   S.toast = '';
+  S.toastIsError = false;
 
   if (d.t) {
     S.tab = d.t;
@@ -811,13 +842,17 @@ async function handleAction(d) {
     S.sh = '';
   } else if (d.off) {
     const goingOffline = d.off === '1';
-    S.off = goingOffline;
+    let signalAccepted = true;
     if (S.apiLive) {
       try {
         await api('/api/signal', { method: 'POST', body: JSON.stringify({ online: !goingOffline }) });
-      } catch (e) {}
+      } catch (error) {
+        signalAccepted = false;
+        showBackendError('Changing the signal state', error);
+      }
     }
-    if (!goingOffline && (S.pend || S.outbox.length)) {
+    if (signalAccepted) S.off = goingOffline;
+    if (signalAccepted && !goingOffline && (S.pend || S.outbox.length)) {
       const flushedCount = Math.max(S.pend, S.outbox.length);
       S.outbox = [];
       S.pend = 0;
@@ -846,13 +881,20 @@ async function handleAction(d) {
   } else if (d.cap) {
     const [k, s] = [d.cap.slice(0, -1), d.cap.slice(-1)];
     const step = k === 'water' ? 50 : 10;
-    S.caps[k] = Math.max(step, S.caps[k] + (s === '+' ? step : -step));
-    log('KVK expert', `Cap ${k} set to ${S.caps[k]}`);
+    const requestedCap = Math.max(step, S.caps[k] + (s === '+' ? step : -step));
     if (S.apiLive) {
       try {
-        await api('/api/kvk/cap', { method: 'POST', body: JSON.stringify({ kind: k, cap: S.caps[k] }) });
-        await refreshLiveAuditAndQueue();
-      } catch (e) {}
+        const capResponse = await api('/api/kvk/cap', { method: 'POST', body: JSON.stringify({ kind: k, cap: requestedCap }) });
+        S.caps.water = capResponse.water_cap;
+        S.caps.urea = capResponse.urea_cap;
+        log('KVK expert', `Cap ${k} set to ${S.caps[k]}`);
+      } catch (error) {
+        showBackendError(`Setting the ${k} cap to ${requestedCap}`, error);
+      }
+      await refreshLiveAuditAndQueue();
+    } else {
+      S.caps[k] = requestedCap;
+      log('KVK expert', `Cap ${k} set to ${S.caps[k]} (demo, backend not connected)`);
     }
   } else if (d.p) {
     S.potSel = d.p;
@@ -866,18 +908,28 @@ async function handleAction(d) {
     S = Object.assign(cloneDefault(), JSON.parse(snap));
     S.toast = 'App restarted. Everything recovered from local storage.';
   } else if (d.x === 'reset') {
-    try { localStorage.removeItem('sajag_v2'); } catch (e) {}
+    const wasApiLive = S.apiLive;
+    let backendResetDoseId = null;
+    if (wasApiLive) {
+      try {
+        const resetResponse = await api('/api/demo/reset', { method: 'POST' });
+        backendResetDoseId = resetResponse.dose_id;
+      } catch (error) {
+        // e.g. HTTP 403 when the Pi is not in demo mode: keep everything as it is.
+        showBackendError('Demo reset', error);
+        save();
+        render();
+        return;
+      }
+    }
+    try { localStorage.removeItem('sajag_v2'); } catch (e) { /* storage unavailable: nothing to remove */ }
     S = cloneDefault();
+    S.apiLive = wasApiLive;
+    if (backendResetDoseId) S.dose.id = backendResetDoseId;
     initSmsIfEmpty();
     log('system', 'Pod started, mock sensors on');
     log('system', 'Zone 7 promoted to Act: heat + soil agree');
-    if (S.apiLive) {
-      try {
-        const res = await api('/api/demo/reset', { method: 'POST' });
-        if (res && res.dose_id) S.dose.id = res.dose_id;
-        await refreshLiveAuditAndQueue();
-      } catch (e) {}
-    }
+    if (wasApiLive) await refreshLiveAuditAndQueue();
     S.toast = 'Demo reset cleanly.';
   } else if (d.a) {
     const a = d.a;
@@ -900,15 +952,48 @@ async function handleAction(d) {
         log(viaSms ? 'sms' : 'farmer', `BLOCKED ${viaSms ? 'Reply 1' : 'Approve'}: ${S.dose.litres} L exceeds KVK cap ${S.caps.water} L`);
         S.toast = t('capBlk', S.dose.litres, S.caps.water);
         if (S.apiLive) {
+          // Send it anyway so the Pi records the blocked attempt in its audit log.
           try {
             if (viaSms) {
               await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+910000000001', text: '1', dose_id: S.dose.id }) });
             } else {
               await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
             }
-          } catch (e) {}
+            showBackendError('Cap check', new Error('the Pi approved a dose this screen shows as blocked; reload the page'));
+          } catch (error) {
+            S.toast = `Blocked by the Pi: ${error.message}`;
+            S.toastIsError = true;
+          }
           await refreshLiveAuditAndQueue();
         }
+      } else if (S.apiLive) {
+        // Live mode: nothing changes on screen until the Pi says the approval went through.
+        let approvalResponse = null;
+        try {
+          approvalResponse = viaSms
+            ? await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+910000000001', text: '1', dose_id: S.dose.id }) })
+            : await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
+        } catch (error) {
+          showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', error);
+        }
+        if (approvalResponse && approvalResponse.status === 'approved') {
+          S.dose.st = 'approved';
+          if (!viaSms) S.sms.push({ f: 1, t: '1' });
+          const smsQueued = String(approvalResponse.sms || '').startsWith('PENDING');
+          if (smsQueued) {
+            const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone 7)` });
+            S.pend = S.outbox.length;
+            S.sms.push({ f: 0, t: t('smsPend') });
+            S.toast = 'Approved by the Pi. Offline: SMS queued in outbox.';
+          } else {
+            S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
+            S.toast = `Approved ${S.dose.litres} L (confirmed by the Pi).`;
+          }
+        } else if (approvalResponse) {
+          showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', new Error(`the Pi answered "${approvalResponse.result || 'not approved'}"`));
+        }
+        await refreshLiveAuditAndQueue();
       } else {
         S.dose.st = 'approved';
         if (!viaSms) S.sms.push({ f: 1, t: '1' });
@@ -922,17 +1007,7 @@ async function handleAction(d) {
         } else {
           S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
           log(viaSms ? 'sms' : 'farmer', `Approved ${S.dose.litres} L water, Zone 7 (cap ${S.caps.water} L)`);
-          S.toast = `Approved ${S.dose.litres} L.`;
-        }
-        if (S.apiLive) {
-          try {
-            if (viaSms) {
-              await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+910000000001', text: '1', dose_id: S.dose.id }) });
-            } else {
-              await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
-            }
-            await refreshLiveAuditAndQueue();
-          } catch (e) {}
+          S.toast = `Approved ${S.dose.litres} L (demo, backend not connected).`;
         }
       }
     } else if (a === 'stop') {
@@ -948,29 +1023,42 @@ async function handleAction(d) {
       log('system', 'Rejected SMS reply from unknown number +919000000000');
       if (S.apiLive) {
         try {
-          await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+919000000000', text: '1', dose_id: S.dose.id }) });
-          await refreshLiveAuditAndQueue();
-        } catch (e) {}
+          const unknownReply = await api('/api/sms/reply', { method: 'POST', body: JSON.stringify({ sender: '+919000000000', text: '1', dose_id: S.dose.id }) });
+          S.toast = `The Pi answered: ${unknownReply.result || unknownReply.status}`;
+        } catch (error) {
+          showBackendError('Reply from unknown number', error);
+        }
+        await refreshLiveAuditAndQueue();
       }
     } else if (a === 'kok') {
       log('KVK expert', `Agreed with ${S.dose.litres} L, Zone 7`);
       S.toast = 'Logged.';
     } else if (a === 'klow') {
-      S.dose.litres = 250;
-      S.dose.mins = 68;
-      if (S.sms.length && S.sms[0].kind === 'proposal') {
-        S.sms[0].t = t('smsPrev', 250, 68);
-      } else {
-        S.sms.push({ f: 0, t: t('smsPrev', 250, 68), kind: 'proposal' });
-      }
-      log('KVK expert', 'Lowered Zone 7 dose to 250 L (68 min)');
-      S.toast = 'Lowered to 250 L and synced to Farmer screen & SMS preview.';
+      let loweredLitres = 250;
+      let loweredMinutes = 68;
+      let loweringAccepted = true;
       if (S.apiLive) {
         try {
-          await api(`/api/dose/${S.dose.id}/adjust`, { method: 'POST', body: JSON.stringify({ amount: 250, who: 'kvk' }) });
-          await refreshLiveAuditAndQueue();
-        } catch (e) {}
+          const adjustResponse = await api(`/api/dose/${S.dose.id}/adjust`, { method: 'POST', body: JSON.stringify({ amount: 250, who: 'kvk' }) });
+          loweredLitres = Math.round(adjustResponse.litres);
+          loweredMinutes = Math.round(adjustResponse.valve_minutes);
+        } catch (error) {
+          loweringAccepted = false;
+          showBackendError('Lowering the dose to 250 L', error);
+        }
       }
+      if (loweringAccepted) {
+        S.dose.litres = loweredLitres;
+        S.dose.mins = loweredMinutes;
+        if (S.sms.length && S.sms[0].kind === 'proposal') {
+          S.sms[0].t = t('smsPrev', loweredLitres, loweredMinutes);
+        } else {
+          S.sms.push({ f: 0, t: t('smsPrev', loweredLitres, loweredMinutes), kind: 'proposal' });
+        }
+        log('KVK expert', `Lowered Zone 7 dose to ${loweredLitres} L (${loweredMinutes} min)`);
+        S.toast = `Lowered to ${loweredLitres} L and synced to Farmer screen & SMS preview.`;
+      }
+      if (S.apiLive) await refreshLiveAuditAndQueue();
     } else if (a === 'psave') {
       const code = 'P' + S.potSel;
       if (!Array.isArray(S.pots[code])) S.pots[code] = [];
@@ -987,16 +1075,26 @@ async function handleAction(d) {
       log('scorer', `Appended locked entry #${S.pots[code].length} for ${code} at ${ts} (group hidden)`);
       S.toast = `Saved locked observation #${S.pots[code].length} for ${code}.`;
     } else if (a === 'flush_now') {
-      S.outbox = [];
-      S.pend = 0;
+      let flushSucceeded = true;
       if (S.apiLive) {
         try {
-          await api('/sync/flush', { method: 'POST' });
-          await refreshLiveAuditAndQueue();
-        } catch (e) {}
+          const flushResponse = await api('/sync/flush', { method: 'POST' });
+          if (flushResponse.online === false) {
+            flushSucceeded = false;
+            showBackendError('Flushing the queue', new Error(flushResponse.note || 'no signal'));
+          }
+        } catch (error) {
+          flushSucceeded = false;
+          showBackendError('Flushing the queue', error);
+        }
+        await refreshLiveAuditAndQueue();
       }
-      log('system', 'Manual queue flush completed');
-      S.toast = 'Outbox and cloud sync queue flushed.';
+      if (flushSucceeded) {
+        S.outbox = [];
+        S.pend = 0;
+        log('system', 'Manual queue flush completed');
+        S.toast = 'Outbox and cloud sync queue flushed.';
+      }
     } else if (a === 'run_icar') {
       if (S.apiLive) {
         S.soilLive = await api('/api/soil/icar-score', {
