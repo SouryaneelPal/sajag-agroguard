@@ -1,0 +1,286 @@
+"""Sajag backend (runs on the Raspberry Pi).
+Run from raspberry_pi/:   uvicorn app.main:app --reload
+UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs
+
+Database file: raspberry_pi/data/sajag.db by default. Set the SAJAG_DB_PATH
+environment variable to use a different file."""
+import json
+import os
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import audit, db, dosing, phase0, simulator, sms
+
+DEFAULT_PHONE = "+910000000001"                          # change to a real test number
+WATER_CAP_L = float(os.getenv("WATER_CAP_L", "350"))     # KVK hard limit
+DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"  # repo-root/docs
+# raspberry_pi/data/sajag.db, worked out from this file's location so it is the same
+# whichever folder uvicorn is started from. *.db files are git-ignored.
+DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "sajag.db"
+SYNC_KINDS = ("scan", "dose", "audit")
+
+
+# ---------------- cloud_sync_queue helpers: save locally first, upload when possible
+def enqueue_sync(conn, kind, payload, now=None):
+    now = time.time() if now is None else now
+    cursor = conn.execute("INSERT INTO cloud_sync_queue(kind,payload,next_try,created_ts) VALUES(?,?,?,?)",
+                          (kind, json.dumps(payload), now, now))
+    conn.commit()
+    return cursor.lastrowid
+
+def flush_sync(conn, send, now=None, base=1, cap=3600):
+    """Try every due item. A failure waits 1 s, 2 s, 4 s ... (max 1 hour) before the next try."""
+    now = time.time() if now is None else now
+    rows = conn.execute("SELECT id,kind,payload,attempts FROM cloud_sync_queue "
+                        "WHERE status='PENDING' AND next_try<=? ORDER BY id", (now,)).fetchall()
+    sent = failed = 0
+    for queue_item_id, kind, payload, attempts in rows:
+        try:
+            send(kind, json.loads(payload))
+            conn.execute("UPDATE cloud_sync_queue SET status='DONE' WHERE id=?", (queue_item_id,))
+            sent += 1
+        except Exception:
+            attempts += 1
+            conn.execute("UPDATE cloud_sync_queue SET attempts=?, next_try=? WHERE id=?",
+                         (attempts, now + min(cap, base * 2 ** (attempts - 1)), queue_item_id))
+            failed += 1
+    conn.commit()
+    return {"sent": sent, "failed": failed}
+
+def sync_queue_rows(conn, status=None):
+    query = "SELECT id,kind,payload,status,attempts,next_try,created_ts FROM cloud_sync_queue"
+    rows = conn.execute(query + (" WHERE status=?" if status else "") + " ORDER BY id",
+                        (status,) if status else ()).fetchall()
+    column_names = ("id", "kind", "payload", "status", "attempts", "next_try", "created_ts")
+    return [dict(zip(column_names, queue_row, strict=True)) for queue_row in rows]
+
+
+class Propose(BaseModel):
+    zone: int
+    now_pct: float                       # current soil moisture %
+class Approve(BaseModel):
+    who: str = "farmer"
+class Reply(BaseModel):
+    sender: str
+    text: str
+    dose_id: int
+class Signal(BaseModel):
+    online: bool
+class IcarIn(BaseModel):
+    ph: float
+    ec: float
+    organic_carbon: float                # percent
+    colour: str
+    texture: str                         # Sandy | Loamy | Clayey
+    threshold: float = 0.70
+class JarIn(BaseModel):
+    sand_mm: float
+    silt_mm: float
+    clay_mm: float
+    drain_curve: list[list[float]] | None = None   # [[hours, moisture_pct], ...]
+class CalIn(BaseModel):
+    readings: dict[str, float]                      # e.g. {"ph": 6.1, "N": 210}
+    factors: dict[str, dict[str, float]]            # e.g. {"ph": {"slope": 0.95, "offset": 0.3}}
+    ec: float | None = None                         # add EC to also get crop ranking
+class EnqueueIn(BaseModel):
+    kind: str
+    payload: dict
+
+
+def database_path_from_environment():
+    """SAJAG_DB_PATH if it is set, otherwise raspberry_pi/data/sajag.db."""
+    return Path(os.getenv("SAJAG_DB_PATH", str(DEFAULT_DATABASE_PATH)))
+
+
+def create_app(db_path=None):
+    """Build the app around one SQLite file. Tests pass a file inside pytest's tmp_path;
+    with no argument the path comes from database_path_from_environment()."""
+    if db_path is None:
+        db_path = database_path_from_environment()
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)   # e.g. creates raspberry_pi/data/
+    app = FastAPI(title="Sajag AgroGuard")
+    # TODO(security): before ANY real pump or valve is connected:
+    #   1. Add authentication to the dose-approval endpoints (POST /api/dose/propose,
+    #      POST /api/dose/{dose_id}/approve and POST /api/sms/reply). Today anyone who
+    #      can reach the Pi on the network can approve a dose.
+    #   2. Replace allow_origins=["*"] with a short list of the dashboard's own
+    #      addresses, so other websites cannot send requests from a farmer's browser.
+    #   3. Stop trusting the "sender" number sent to POST /api/sms/reply. Anyone on the
+    #      network can type a whitelisted number and approve a dose. Real SMS replies
+    #      should come only from the modem code on the Pi (for example an internal-only
+    #      route or a shared secret), never from a number the caller supplies.
+    #   4. Stop trusting "who" in POST /api/dose/{dose_id}/approve. The audit log should
+    #      record the logged-in user, not a name typed into the request body.
+    #   5. Protect POST /api/signal and the /api/sync/* endpoints too: today anyone can
+    #      switch the app online/offline or add items to the cloud sync queue.
+    # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    conn = db.connect(db_path)
+    conn.execute("INSERT OR IGNORE INTO whitelist VALUES(?,?)", (DEFAULT_PHONE, "Demo farm"))
+    conn.commit()
+    gateway = sms.MockSMSGateway()
+    state = {"online": True}
+    cloud = []                                   # stands in for the real cloud server
+    app.state.conn, app.state.gateway, app.state.cloud = conn, gateway, cloud
+
+    def cloud_send(kind, payload):
+        if not state["online"]:
+            raise ConnectionError("no signal")
+        cloud.append((kind, payload))
+
+    def audited(who, action):
+        audit_hash = audit.append(conn, who, action)
+        enqueue_sync(conn, "audit", {"who": who, "action": action, "hash": audit_hash})
+        if state["online"]:
+            flush_sync(conn, cloud_send)
+        return audit_hash
+
+    def flush():
+        """Send queued SMS, then queued cloud items. Runs when signal returns."""
+        rows = conn.execute("SELECT id,to_number,body FROM sms_outbox WHERE status='PENDING'").fetchall()
+        for sms_id, to_number, body in rows:
+            gateway.send(to_number, body)
+            conn.execute("UPDATE sms_outbox SET status='SENT' WHERE id=?", (sms_id,))
+        conn.commit()
+        if rows:
+            audited("system", f"Sent {len(rows)} queued SMS after signal returned")
+        return flush_sync(conn, cloud_send)
+
+    def approve(dose_id, who):
+        dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+        if not dose_row:
+            raise HTTPException(404, "dose not found")
+        dose_status, zone, amount, unit = dose_row
+        if dose_status != "proposed":
+            raise HTTPException(409, f"dose is already {dose_status}")
+        conn.execute("UPDATE doses SET status='approved' WHERE id=?", (dose_id,))
+        conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
+                     (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}."))
+        conn.commit()
+        enqueue_sync(conn, "dose", {"dose": dose_id, "zone": zone, "amount": amount, "unit": unit})
+        audited(who, f"Approved dose {dose_id}: {amount:.0f} {unit}, zone {zone}")
+        if state["online"]:
+            flush()
+        return {"status": "approved", "sms": "sent" if state["online"] else "PENDING (offline)"}
+
+    # ---------------- basics
+    @app.get("/health")
+    def health(): return {"ok": True, "online": state["online"]}
+
+    @app.get("/api/field")
+    def field(): return simulator.make_field()
+
+    @app.get("/api/crops")
+    def crops(ph: float, ec: float): return phase0.rank_crops(ph, ec)
+
+    @app.post("/api/signal")
+    def signal(signal_update: Signal):
+        state["online"] = signal_update.online
+        return {"online": signal_update.online, **(flush() if signal_update.online else {})}
+
+    # ---------------- doses and SMS
+    # TODO(security): these endpoints need authentication before a real pump or valve
+    # is connected (see the TODO at the top of create_app).
+    @app.post("/api/dose/propose")
+    def propose(proposal: Propose):
+        litres = dosing.water_litres(30, proposal.now_pct, 0.30, 10)
+        final, capped = dosing.enforce_cap(litres, WATER_CAP_L)
+        cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
+                              (proposal.zone, "water", final, "L", WATER_CAP_L, int(capped)))
+        conn.commit()
+        audited("system", f"Proposed {final:.0f} L water, zone {proposal.zone}" + (" (capped)" if capped else ""))
+        return {"dose_id": cursor.lastrowid, "litres": round(final, 1), "capped": capped,
+                "cap": WATER_CAP_L, "valve_minutes": round(dosing.valve_minutes(final, 55, 4), 1)}
+
+    @app.post("/api/dose/{dose_id}/approve")
+    def approve_ep(dose_id: int, approval: Approve): return approve(dose_id, approval.who)
+
+    @app.post("/api/sms/reply")
+    def reply(sms_reply: Reply):
+        whitelist_numbers = [whitelist_row[0] for whitelist_row in conn.execute("SELECT number FROM whitelist")]
+        verdict = sms.interpret_reply(sms_reply.sender, sms_reply.text, whitelist_numbers)
+        audited("sms", f"Reply '{sms_reply.text}' from {sms_reply.sender} -> {verdict}")
+        if verdict == "approve":
+            return approve(sms_reply.dose_id, f"sms:{sms_reply.sender}")
+        return {"result": verdict}
+
+    # ---------------- Phase 0 soil modules
+    @app.post("/api/soil/icar-score")
+    def icar(soil_sample: IcarIn):
+        try:
+            score_result = phase0.score_icar_soil_type(soil_sample.ph, soil_sample.ec, soil_sample.organic_carbon,
+                                                       soil_sample.colour, soil_sample.texture, soil_sample.threshold)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        enqueue_sync(conn, "scan", {"kind": "icar-score", "result": score_result["result"],
+                                    "confidence": score_result["confidence"]})
+        return score_result
+
+    @app.post("/api/soil/jar-test")
+    def jar(jar_test: JarIn):
+        drain_points = ([tuple(drain_point) for drain_point in jar_test.drain_curve]
+                        if jar_test.drain_curve else None)
+        try:
+            jar_result = phase0.analyze_jar_and_draindown(jar_test.sand_mm, jar_test.silt_mm, jar_test.clay_mm,
+                                                          drain_points)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        enqueue_sync(conn, "scan", {"kind": "jar-test", **jar_result})
+        return jar_result
+
+    @app.post("/api/soil/calibrate")
+    def calibrate(calibration_request: CalIn):
+        calibrated_readings = phase0.calibrate_with_kvk(calibration_request.readings, calibration_request.factors)
+        response = {"calibrated": calibrated_readings,
+                    "applied": [parameter_name for parameter_name in calibration_request.readings
+                                if parameter_name in calibration_request.factors]}
+        if calibration_request.ec is not None and "ph" in calibrated_readings:   # calibrate FIRST, then score crops
+            response["top_crops"] = phase0.rank_crops(calibrated_readings["ph"], calibration_request.ec)
+        audited("kvk", f"Applied KVK calibration to {', '.join(response['applied']) or 'nothing'}")
+        return response
+
+    # ---------------- cloud sync
+    @app.post("/api/sync/enqueue")
+    def sync_enqueue(sync_item: EnqueueIn):
+        if sync_item.kind not in SYNC_KINDS:
+            raise HTTPException(422, f"kind must be one of {SYNC_KINDS}")
+        return {"id": enqueue_sync(conn, sync_item.kind, sync_item.payload)}
+
+    @app.post("/sync/flush")
+    @app.post("/api/sync/flush")
+    def sync_flush():
+        if not state["online"]:
+            return {"online": False, "sent": 0, "failed": 0, "note": "no signal; items stay queued"}
+        return {"online": True, **flush()}
+
+    @app.get("/api/sync/queue")
+    def sync_queue(status: str | None = None):
+        rows = sync_queue_rows(conn, status)
+        pending = sum(queue_row["status"] == "PENDING" for queue_row in rows) if not status else len(rows)
+        return {"online": state["online"], "pending": pending, "items": rows}
+
+    # ---------------- audit
+    @app.get("/api/audit")
+    def audit_all(): return audit.all_rows(conn)
+
+    @app.get("/api/audit/verify")
+    def audit_verify(): return {"chain_ok": audit.verify(conn)}
+
+    if DOCS_DIR.is_dir():                         # serve the UI prototype from the same address
+        app.mount("/ui", StaticFiles(directory=str(DOCS_DIR)), name="ui")
+    return app
+
+
+def __getattr__(name):
+    """Builds the module-level `app` the first time it is asked for (uvicorn's
+    "app.main:app" does this), not when the module is imported. So importing
+    create_app, as the tests do, never creates a database file."""
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
