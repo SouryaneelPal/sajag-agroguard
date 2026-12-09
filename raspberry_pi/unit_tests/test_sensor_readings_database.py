@@ -125,3 +125,20 @@ def test_latest_readings_endpoint_returns_newest_real_reading_per_sensor(tmp_pat
 
 def test_latest_readings_endpoint_is_empty_before_anything_is_logged(tmp_path) -> None:
     assert TestClient(create_app(str(tmp_path / "fresh.db"))).get("/api/readings/latest").json() == {}
+
+
+def test_latest_readings_endpoint_hides_gps_until_login_exists(tmp_path) -> None:
+    database_path = str(tmp_path / "gps_hidden.db")
+    database_connection = db.connect(database_path)
+    db.save_sensor_reading(database_connection, "2026-12-09T10:00:00+05:30", "gps",
+                           {"has_fix": True, "latitude_degrees": 19.068717, "longitude_degrees": 72.890933})
+    db.save_sensor_reading(database_connection, "2026-12-09T10:00:00+05:30", "hcsr04", {"distance_centimetres": 29.5})
+    db.save_sensor_reading(database_connection, "2026-12-09T10:00:00+05:30", "water_sensor",
+                           {"raw_value": 0, "voltage": 0.0})
+
+    response_text = TestClient(create_app(database_path)).get("/api/readings/latest").text
+
+    assert set(json.loads(response_text)) == {"hcsr04", "water_sensor"}
+    assert "19.068717" not in response_text and "72.890933" not in response_text
+    # The position is still kept in the database; it is only hidden from the API.
+    assert db.latest_real_sensor_readings(database_connection)["gps"]["values"]["latitude_degrees"] == 19.068717
