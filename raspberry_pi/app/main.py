@@ -28,9 +28,8 @@ DEFAULT_WATER_CAP_LITRES = 350.0
 DEFAULT_UREA_CAP_GRAMS = 90.0
 CAP_UNITS = {"water": "L", "urea": "g"}
 DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"  # repo-root/docs
-# raspberry_pi/data/sajag.db, worked out from this file's location so it is the same
-# whichever folder uvicorn is started from. *.db files are git-ignored.
-DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "sajag.db"
+# The database path logic lives in app/db.py so data_logger.py uses exactly the same file.
+DEFAULT_DATABASE_PATH = db.DEFAULT_DATABASE_PATH
 SYNC_KINDS = ("scan", "dose", "audit")
 
 
@@ -118,8 +117,8 @@ def cap_maximum_from_environment(variable_name, default_value):
 
 
 def database_path_from_environment():
-    """SAJAG_DB_PATH if it is set, otherwise raspberry_pi/data/sajag.db."""
-    return Path(os.getenv("SAJAG_DB_PATH", str(DEFAULT_DATABASE_PATH)))
+    """SAJAG_DB_PATH if it is set, otherwise raspberry_pi/data/sajag.db (see app/db.py)."""
+    return db.database_path_from_environment()
 
 
 def create_app(db_path=None):
@@ -152,6 +151,8 @@ def create_app(db_path=None):
     #      - POST /api/demo/reset: wipes doses, unsent SMS and the sync queue. Already
     #        refused unless SAJAG_DEMO_MODE=1; must stay off on a real farm.
     #      - GET /api/state: shows the online status, caps and latest dose to anyone.
+    #   7. GET /api/readings/latest shows the latest real sensor readings (including the
+    #      GPS position of the field once there is a fix) to anyone on the network.
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
@@ -238,6 +239,12 @@ def create_app(db_path=None):
 
     @app.get("/api/field")
     def field(): return simulator.make_field()
+
+    @app.get("/api/readings/latest")
+    def latest_readings():
+        """Newest REAL reading per sensor, as saved by data_logger.py. Simulated rows are
+        never returned here, and an empty object means nothing real has been logged yet."""
+        return db.latest_real_sensor_readings(conn)
 
     @app.get("/api/crops")
     def crops(ph: float, ec: float): return phase0.rank_crops(ph, ec)
