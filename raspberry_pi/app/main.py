@@ -5,6 +5,7 @@ UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs
 Database file: raspberry_pi/data/sajag.db by default. Set the SAJAG_DB_PATH
 environment variable to use a different file."""
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -17,7 +18,12 @@ from pydantic import BaseModel
 from . import audit, db, dosing, phase0, simulator, sms
 
 DEFAULT_PHONE = "+910000000001"                          # change to a real test number
-WATER_CAP_L = float(os.getenv("WATER_CAP_L", "350"))     # KVK hard limit
+# KVK hard limits. These are CEILINGS: POST /api/kvk/cap may only lower the active cap
+# below them, never raise it above. Override with the WATER_CAP_L / UREA_CAP_G
+# environment variables (read when the app is created).
+DEFAULT_WATER_CAP_LITRES = 350.0
+DEFAULT_UREA_CAP_GRAMS = 90.0
+CAP_UNITS = {"water": "L", "urea": "g"}
 DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"  # repo-root/docs
 # raspberry_pi/data/sajag.db, worked out from this file's location so it is the same
 # whichever folder uvicorn is started from. *.db files are git-ignored.
@@ -98,6 +104,16 @@ class AdjustIn(BaseModel):
     who: str = "kvk"
 
 
+def cap_maximum_from_environment(variable_name, default_value):
+    """Read a hard cap ceiling from the environment. It must be a finite number above 0,
+    otherwise the app refuses to start rather than run without a safe limit."""
+    text_value = os.getenv(variable_name)
+    maximum = default_value if text_value is None else float(text_value)
+    if not math.isfinite(maximum) or maximum <= 0:
+        raise ValueError(f"{variable_name} must be a finite number above 0, got {text_value!r}")
+    return maximum
+
+
 def database_path_from_environment():
     """SAJAG_DB_PATH if it is set, otherwise raspberry_pi/data/sajag.db."""
     return Path(os.getenv("SAJAG_DB_PATH", str(DEFAULT_DATABASE_PATH)))
@@ -130,7 +146,9 @@ def create_app(db_path=None):
     conn.execute("INSERT OR IGNORE INTO whitelist VALUES(?,?)", (DEFAULT_PHONE, "Demo farm"))
     conn.commit()
     gateway = sms.MockSMSGateway()
-    state = {"online": True, "water_cap": WATER_CAP_L, "urea_cap": 90.0}
+    cap_maximums = {"water": cap_maximum_from_environment("WATER_CAP_L", DEFAULT_WATER_CAP_LITRES),
+                    "urea": cap_maximum_from_environment("UREA_CAP_G", DEFAULT_UREA_CAP_GRAMS)}
+    state = {"online": True, "water_cap": cap_maximums["water"], "urea_cap": cap_maximums["urea"]}
     cloud = []                                   # stands in for the real cloud server
     app.state.conn, app.state.gateway, app.state.cloud = conn, gateway, cloud
 
@@ -157,16 +175,30 @@ def create_app(db_path=None):
             audited("system", f"Sent {len(rows)} queued SMS after signal returned")
         return flush_sync(conn, cloud_send)
 
+    def active_cap_for(dose_kind):
+        """The cap that applies to a dose kind ("water" or "urea"). An unknown kind gets
+        no cap at all, so it can never be approved (see approve())."""
+        if dose_kind not in cap_maximums:
+            return None
+        return min(state[f"{dose_kind}_cap"], cap_maximums[dose_kind])
+
     def approve(dose_id, who):
-        dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+        dose_row = conn.execute("SELECT status,zone,amount,unit,kind FROM doses WHERE id=?", (dose_id,)).fetchone()
         if not dose_row:
             raise HTTPException(404, "dose not found")
-        dose_status, zone, amount, unit = dose_row
+        dose_status, zone, amount, unit, dose_kind = dose_row
         if dose_status != "proposed":
             raise HTTPException(409, f"dose is already {dose_status}")
-        if amount > state["water_cap"]:
-            audited(who, f"BLOCKED dose {dose_id}: {amount:.0f} {unit} exceeds KVK cap {state['water_cap']:.0f} {unit}")
-            raise HTTPException(409, f"dose {amount:.0f} {unit} exceeds KVK cap {state['water_cap']:.0f} {unit}")
+        # Every approval path (app button and SMS "Reply 1") comes through here, so this
+        # one check covers both. Water doses use the water cap, urea doses the urea cap.
+        # (There is no urea proposal endpoint yet; urea doses only appear if added later.)
+        active_cap = active_cap_for(dose_kind)
+        if active_cap is None:
+            audited(who, f"BLOCKED dose {dose_id}: unknown dose kind {dose_kind!r} has no KVK cap")
+            raise HTTPException(409, f"dose kind {dose_kind!r} has no KVK cap, so it cannot be approved")
+        if not math.isfinite(amount) or amount > active_cap:
+            audited(who, f"BLOCKED dose {dose_id}: {amount:.0f} {unit} exceeds KVK cap {active_cap:.0f} {unit}")
+            raise HTTPException(409, f"dose {amount:.0f} {unit} exceeds KVK cap {active_cap:.0f} {unit}")
         conn.execute("UPDATE doses SET status='approved' WHERE id=?", (dose_id,))
         conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
                      (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}."))
@@ -211,28 +243,38 @@ def create_app(db_path=None):
 
     @app.post("/api/kvk/cap")
     def set_kvk_cap(cap_update: CapIn):
-        if cap_update.kind not in ("water", "urea") or cap_update.cap <= 0:
-            raise HTTPException(422, "kind must be 'water' or 'urea' and cap > 0")
+        """The KVK may LOWER the active cap (anything above 0 up to the hard maximum).
+        It can never raise it above the maximum. Refused changes are audited too."""
+        if cap_update.kind not in cap_maximums:
+            audited("kvk", f"REFUSED cap change: unknown kind {cap_update.kind!r}")
+            raise HTTPException(422, f"kind must be one of {tuple(cap_maximums)}")
+        maximum = cap_maximums[cap_update.kind]
+        unit = CAP_UNITS[cap_update.kind]
+        if not math.isfinite(cap_update.cap) or cap_update.cap <= 0 or cap_update.cap > maximum:
+            audited("kvk", f"REFUSED {cap_update.kind} cap change to {cap_update.cap!r} {unit}: "
+                           f"must be above 0 and at most {maximum:.0f} {unit}")
+            raise HTTPException(422, f"{cap_update.kind} cap must be above 0 and at most {maximum:.0f} {unit}")
         state[f"{cap_update.kind}_cap"] = float(cap_update.cap)
-        unit = "L" if cap_update.kind == "water" else "g"
         audited("kvk", f"Set {cap_update.kind} cap to {cap_update.cap:.0f} {unit}")
         return {"water_cap": state["water_cap"], "urea_cap": state["urea_cap"]}
 
     @app.post("/api/dose/{dose_id}/adjust")
     def adjust_dose(dose_id: int, adjustment: AdjustIn):
-        dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+        dose_row = conn.execute("SELECT status,zone,amount,unit,kind FROM doses WHERE id=?", (dose_id,)).fetchone()
         if not dose_row:
             raise HTTPException(404, "dose not found")
-        dose_status, zone, amount, unit = dose_row
+        dose_status, zone, amount, unit, dose_kind = dose_row
         if dose_status != "proposed":
             raise HTTPException(409, f"dose is already {dose_status}")
-        if adjustment.amount <= 0 or adjustment.amount > amount or adjustment.amount > state["water_cap"]:
+        active_cap = active_cap_for(dose_kind)
+        if (active_cap is None or not math.isfinite(adjustment.amount) or adjustment.amount <= 0
+                or adjustment.amount > amount or adjustment.amount > active_cap):
             raise HTTPException(422, "KVK can only lower a dose within the active cap")
         conn.execute("UPDATE doses SET amount=?, cap=?, was_capped=0 WHERE id=?",
-                     (adjustment.amount, state["water_cap"], dose_id))
+                     (adjustment.amount, active_cap, dose_id))
         conn.commit()
         audited(adjustment.who, f"Lowered dose {dose_id} to {adjustment.amount:.0f} {unit}, zone {zone}")
-        return {"dose_id": dose_id, "litres": round(adjustment.amount, 1), "cap": state["water_cap"],
+        return {"dose_id": dose_id, "litres": round(adjustment.amount, 1), "cap": active_cap,
                 "valve_minutes": round(dosing.valve_minutes(adjustment.amount, 55, 4), 1)}
 
     @app.get("/api/state")
@@ -246,14 +288,14 @@ def create_app(db_path=None):
     @app.post("/api/demo/reset")
     def demo_reset():
         state["online"] = True
-        state["water_cap"] = WATER_CAP_L
-        state["urea_cap"] = 90.0
+        state["water_cap"] = cap_maximums["water"]
+        state["urea_cap"] = cap_maximums["urea"]
         conn.execute("DELETE FROM doses")
         conn.execute("DELETE FROM sms_outbox")
         conn.execute("DELETE FROM cloud_sync_queue")
         cloud.clear()
         cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
-                              (7, "water", 300.0, "L", WATER_CAP_L, 0))
+                              (7, "water", 300.0, "L", cap_maximums["water"], 0))
         conn.commit()
         audited("system", "Demo state reset")
         return {"ok": True, "dose_id": cursor.lastrowid}
