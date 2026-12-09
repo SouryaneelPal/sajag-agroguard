@@ -149,6 +149,17 @@ def create_app(db_path=None):
     cap_maximums = {"water": cap_maximum_from_environment("WATER_CAP_L", DEFAULT_WATER_CAP_LITRES),
                     "urea": cap_maximum_from_environment("UREA_CAP_G", DEFAULT_UREA_CAP_GRAMS)}
     state = {"online": True, "water_cap": cap_maximums["water"], "urea_cap": cap_maximums["urea"]}
+    # Load caps the KVK lowered earlier. A saved value is never allowed above today's
+    # maximum (in case WATER_CAP_L / UREA_CAP_G were lowered since), and a damaged
+    # value (not a finite number above 0) is ignored in favour of the maximum.
+    for saved_kind, saved_cap in conn.execute("SELECT kind, cap FROM kvk_caps"):
+        if saved_kind in cap_maximums and math.isfinite(saved_cap) and saved_cap > 0:
+            state[f"{saved_kind}_cap"] = min(saved_cap, cap_maximums[saved_kind])
+
+    def save_cap(cap_kind, cap_value):
+        conn.execute("INSERT INTO kvk_caps(kind, cap) VALUES(?, ?) "
+                     "ON CONFLICT(kind) DO UPDATE SET cap = excluded.cap", (cap_kind, cap_value))
+        conn.commit()
     cloud = []                                   # stands in for the real cloud server
     app.state.conn, app.state.gateway, app.state.cloud = conn, gateway, cloud
 
@@ -255,6 +266,7 @@ def create_app(db_path=None):
                            f"must be above 0 and at most {maximum:.0f} {unit}")
             raise HTTPException(422, f"{cap_update.kind} cap must be above 0 and at most {maximum:.0f} {unit}")
         state[f"{cap_update.kind}_cap"] = float(cap_update.cap)
+        save_cap(cap_update.kind, float(cap_update.cap))
         audited("kvk", f"Set {cap_update.kind} cap to {cap_update.cap:.0f} {unit}")
         return {"water_cap": state["water_cap"], "urea_cap": state["urea_cap"]}
 
@@ -290,6 +302,8 @@ def create_app(db_path=None):
         state["online"] = True
         state["water_cap"] = cap_maximums["water"]
         state["urea_cap"] = cap_maximums["urea"]
+        save_cap("water", cap_maximums["water"])
+        save_cap("urea", cap_maximums["urea"])
         conn.execute("DELETE FROM doses")
         conn.execute("DELETE FROM sms_outbox")
         conn.execute("DELETE FROM cloud_sync_queue")

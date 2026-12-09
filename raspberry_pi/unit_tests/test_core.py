@@ -215,3 +215,20 @@ def test_dose_above_the_maximum_can_never_be_approved(tmp_path):
                                    json={"sender": "+910000000001", "text": "1", "dose_id": oversized_dose_id})
         assert sms_response.status_code == 409
     assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_lowered_cap_survives_a_restart(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "restart.db")
+    first_client = TestClient(create_app(database_path))
+    assert first_client.post("/api/kvk/cap", json={"kind": "water", "cap": 250}).status_code == 200
+    assert first_client.post("/api/kvk/cap", json={"kind": "urea", "cap": 60}).status_code == 200
+
+    restarted_client = TestClient(create_app(database_path))      # same database file, fresh app
+    restarted_state = restarted_client.get("/api/state").json()
+    assert restarted_state["water_cap"] == 250.0
+    assert restarted_state["urea_cap"] == 60.0
+
+    # A saved cap is never allowed above a maximum that has been lowered since.
+    monkeypatch.setenv("WATER_CAP_L", "200")
+    lowered_maximum_client = TestClient(create_app(database_path))
+    assert lowered_maximum_client.get("/api/state").json()["water_cap"] == 200.0
