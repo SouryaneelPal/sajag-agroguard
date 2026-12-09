@@ -10,7 +10,8 @@
       +          -> 5V
       -          -> GND
 
-  Connection to the Pi: USB cable -> /dev/ttyACM0 on the Pi, 115200 baud.
+  Connection to the Pi: USB cable, 115200 baud. Our clone Uno (CH340 chip) shows up on
+  the Pi as /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0 (also /dev/ttyUSB0).
   The Uno is powered by that USB cable, so no extra supply is needed.
 
   Notes:

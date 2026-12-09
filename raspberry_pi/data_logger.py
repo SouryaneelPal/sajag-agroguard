@@ -9,7 +9,7 @@ Sensors used (see docs/wiring.md for full wiring):
     HW-290 (MPU-6050, BMP180, HMC5883L) on I2C bus 1
     NEO-6M GPS on /dev/serial0
     HC-SR04 ultrasonic on GPIO23 (Trig) / GPIO24 (Echo, through divider)
-    Arduino Uno water sensor on /dev/ttyACM0
+    Arduino Uno water sensor on /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0 (CH340 clone)
 
 Run from the raspberry_pi/ folder with the venv active:
     python data_logger.py                 # uses the interval from config.yaml

@@ -72,7 +72,7 @@ With the Pi **switched off**, wire the sensors as in [wiring.md](wiring.md), the
 ```bash
 i2cdetect -y 1          # HW-290: expect 68 and 77
 ls -l /dev/serial0      # GPS serial port should exist
-ls /dev/ttyACM*         # Arduino Uno, when plugged in
+ls /dev/serial/by-id/   # Arduino Uno (CH340 clone): expect usb-1a86_USB2.0-Ser_-if00-port0
 ```
 
 ## 6. Run the tests one at a time
