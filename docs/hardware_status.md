@@ -12,8 +12,8 @@ and recorded the result.
 | HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` | Not wired yet: header pins need soldering |
 | u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 8 Dec 2026: data link OK, no fix indoors yet; outdoor fix test pending |
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
-| Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Not tested yet |
-| Arduino Uno | Pi USB `/dev/ttyACM0` | `sensors/uno_serial_bridge.py` | Not tested yet |
+| Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
+| Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -48,6 +48,40 @@ every 0.5 s (19 readings per round, no missed echoes in any round).
   improve this later.
 - The HC-SR04 cannot measure closer than about 2 cm, and readings get jumpy if
   it is not facing the surface straight on.
+
+## Water sensor + Arduino Uno test notes (9 Dec 2026)
+
+Wiring used:
+
+| From | To |
+|---|---|
+| Water sensor S | Uno A0 |
+| Water sensor + | Uno 5V |
+| Water sensor − | Uno GND |
+| Uno USB-B port | Pi USB port (also powers the Uno) |
+
+Sketch: `arduino_uno/water_sensor_bridge`, 115200 baud, one JSON line per second.
+Each run lasted 15 seconds. "Wet" means the striped part of the sensor was
+dipped halfway into water.
+
+| Run | Readings | Bad lines skipped | Min | Max | Average |
+|---|---|---|---|---|---|
+| Uno → Mac, dry | 13 | — | 0 | 0 | 0.0 |
+| Uno → Mac, wet | 14 | — | 221 | 268 | 251.6 (≈1.23 V) |
+| Uno → Pi, dry | 14 | 0 | 0 | 0 | 0.0 |
+| Uno → Pi, wet | 14 | 0 | 262 | 285 | 277.1 |
+
+- Dry reads 0 and wet reads about 250–280 out of 1023, so the sensor and the
+  Pi ↔ Uno link both work. Through the Pi, every message arrived, one per
+  second, with 0 bad lines.
+- Opening the port restarts the Uno. The driver waits 2 s and throws away
+  everything received before that, so start-up noise never became a reading.
+  This also throws away the Uno's `"started"` line.
+- The Pi names this clone Uno `/dev/ttyUSB0`, not `/dev/ttyACM0`; `config.yaml`
+  now uses its `/dev/serial/by-id/` name.
+- This sensor only shows water / no water and a rough depth. It is not
+  calibrated to any unit, and the wet reading creeps up for a while after dipping.
+- Its bare tracks corrode if left wet and powered: dry it after each test.
 
 ## To buy
 

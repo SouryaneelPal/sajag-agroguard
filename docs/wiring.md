@@ -22,7 +22,7 @@ if you change wiring, change both.
 | 14 | GND | HC-SR04 GND, bottom of echo divider |
 | 16 | GPIO23 | HC-SR04 Trig |
 | 18 | GPIO24 | HC-SR04 Echo **through divider** |
-| USB | — | Arduino Uno (`/dev/ttyACM0`) |
+| USB | — | Arduino Uno (`/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0`, also `/dev/ttyUSB0`) |
 
 ## Connected now
 
@@ -88,6 +88,8 @@ which is too low to read reliably, so double-check which one goes to GND.
 
 ### Water / rain sensor → Arduino Uno
 
+Wired and tested on 9 Dec 2026 (results in [hardware_status.md](hardware_status.md)).
+
 | Sensor pin | Arduino Uno |
 |---|---|
 | S | A0 |
@@ -98,7 +100,13 @@ which is too low to read reliably, so double-check which one goes to GND.
 
 | Uno | Raspberry Pi | Note |
 |---|---|---|
-| USB-B port | any USB port | Shows up as `/dev/ttyACM0`, 115200 baud; also powers the Uno |
+| USB-B port | any USB port | 115200 baud; the USB cable also powers the Uno |
+
+Our Uno is a clone with a CH340 USB chip, so the Pi names it
+`/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` (also `/dev/ttyUSB0`),
+not `/dev/ttyACM0` like a genuine Uno. `config.yaml` uses the by-id name because
+it does not change if another USB serial device grabs `ttyUSB0` first.
+A second CH340 board would get a similar by-id name and would need a different rule.
 
 The Uno's 5 V pins are never wired to the Pi's GPIO, so the Uno being a 5 V
 board is not a problem here.

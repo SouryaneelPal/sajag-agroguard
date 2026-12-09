@@ -29,7 +29,13 @@ ultrasonic_hcsr04:
   maximum_distance_metres: 4.0
 
 uno_serial_bridge:
-  serial_port: /dev/ttyACM0
+  # Our Uno is a clone with a CH340 USB chip (USB id 1a86), so it shows up as
+  # /dev/ttyUSB0, not /dev/ttyACM0 like a genuine Uno. The by-id name below stays
+  # the same even if another USB serial device takes ttyUSB0 first.
+  # Fallback if this name is missing: /dev/ttyUSB0 (check with: ls /dev/serial/by-id/).
+  # A second CH340 board (for example an RS485 adapter) would get a similar by-id
+  # name, so telling the two apart would need a different rule (e.g. a udev rule).
+  serial_port: /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0
   baud_rate: 115200
   read_timeout_seconds: 2.0
 
