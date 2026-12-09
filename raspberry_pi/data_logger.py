@@ -40,7 +40,9 @@ CSV_COLUMNS = [
     "latitude_degrees",
     "longitude_degrees",
     "gps_altitude_metres",
-    "gps_satellites",
+    "gps_satellites_in_use",
+    "gps_satellites_in_view",
+    "gps_hdop",
     "acceleration_x_g",
     "acceleration_y_g",
     "acceleration_z_g",
@@ -118,7 +120,9 @@ def take_one_reading(connected_sensors: dict) -> dict:
         try:
             fix = gps_receiver.update(time_budget_seconds=1.2)
             row["gps_has_fix"] = fix.has_fix
-            row["gps_satellites"] = "" if fix.number_of_satellites is None else fix.number_of_satellites
+            row["gps_satellites_in_use"] = "" if fix.satellites_in_use is None else fix.satellites_in_use
+            row["gps_satellites_in_view"] = "" if fix.satellites_in_view is None else fix.satellites_in_view
+            row["gps_hdop"] = rounded_or_blank(fix.horizontal_dilution_of_precision, 2)
             # Only write a position when there is a real fix - never an old or guessed one.
             if fix.has_fix:
                 row["latitude_degrees"] = fix.latitude_in_degrees

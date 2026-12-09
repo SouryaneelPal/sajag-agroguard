@@ -28,6 +28,10 @@ if you change wiring, change both.
 
 ### HW-290 / GY-87 (MPU-6050 + BMP180 + HMC5883L)
 
+> **Not wired yet:** the header pins on our HW-290 still need soldering.
+> Pins that are only pushed through the holes make unreliable contact, so the
+> chips may appear and disappear in `i2cdetect`. Solder first, then wire as below.
+
 | HW-290 pin | Raspberry Pi | Note |
 |---|---|---|
 | VCC | pin 1 (3.3 V) | Board has its own regulator |
@@ -44,12 +48,17 @@ of `1e`, your board has a QMC5883L clone compass, which needs a different driver
 
 ### NEO-6M GPS (GY-GPS6MV2)
 
+This is exactly the wiring we used for the GPS test on 8 Dec 2026 (data link worked both ways).
+
 | GPS pin | Raspberry Pi | Note |
 |---|---|---|
 | VCC | pin 2 (5 V) | Board has its own 3.3 V regulator |
 | GND | pin 6 (GND) | |
-| TX | pin 10 (GPIO15, RXD) | GPS → Pi |
-| RX | pin 8 (GPIO14, TXD) | Pi → GPS, optional |
+| TX | pin 10 (GPIO15, RXD) | GPS → Pi: the position data |
+| RX | pin 8 (GPIO14, TXD) | Pi → GPS: only needed for sending settings to the GPS |
+
+TX always goes to RX (one side talks, the other listens). Swapping these two wires is the most
+common reason for getting no data at all.
 
 Serial port `/dev/serial0`, 9600 baud. The serial **login console must be off**
 and the serial **hardware on** (`setup_pi.sh` does this).
@@ -68,12 +77,13 @@ Echo voltage divider (5 V → 3.3 V):
 ```
 HC-SR04 Echo ──[ 1 kΩ ]──┬──► GPIO24 (pin 18)
                          │
-                      [ 2 kΩ ]
+                     [ 2.2 kΩ ]
                          │
                         GND
 ```
 
-5 V × 2 kΩ / (1 kΩ + 2 kΩ) ≈ 3.33 V. Swapping the two resistors gives 1.67 V,
+1 kΩ + 2.2 kΩ (≈3.4 V at the GPIO): 5 V × 2.2 kΩ / (1 kΩ + 2.2 kΩ) ≈ 3.4 V.
+Swapping the two resistors gives about 1.6 V,
 which is too low to read reliably, so double-check which one goes to GND.
 
 ### Water / rain sensor → Arduino Uno

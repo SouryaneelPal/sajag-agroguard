@@ -53,7 +53,9 @@ def test_row_always_has_every_column_even_with_no_sensors() -> None:
 
 def test_full_row_with_every_sensor_present() -> None:
     connected_sensors = {
-        "gps": FakeGPS(GPSFix(True, 19.068717, 72.890933, 14.0, 8)),
+        "gps": FakeGPS(GPSFix(has_fix=True, latitude_in_degrees=19.068717, longitude_in_degrees=72.890933,
+                              altitude_in_metres=14.0, satellites_in_view=11, satellites_in_use=8,
+                              horizontal_dilution_of_precision=0.9)),
         "hw290": make_fake_hw290(),
         "ultrasonic": FakeUltrasonic(42.5),
         "uno": FakeUno([{"sensor": "water", "raw_value": 100, "voltage": 0.49},
@@ -63,7 +65,9 @@ def test_full_row_with_every_sensor_present() -> None:
     row = data_logger.take_one_reading(connected_sensors)
 
     assert row["latitude_degrees"] == 19.068717
-    assert row["gps_satellites"] == 8
+    assert row["gps_satellites_in_use"] == 8
+    assert row["gps_satellites_in_view"] == 11
+    assert row["gps_hdop"] == 0.9
     assert row["acceleration_z_g"] == 0.99
     assert row["mpu6050_chip_temperature_celsius"] == 30.12
     assert row["bmp180_pressure_hectopascals"] == 1009.87
@@ -73,9 +77,11 @@ def test_full_row_with_every_sensor_present() -> None:
 
 
 def test_no_gps_fix_leaves_position_blank() -> None:
-    row = data_logger.take_one_reading({"gps": FakeGPS(GPSFix(has_fix=False, number_of_satellites=2))})
+    fix_without_position = GPSFix(has_fix=False, satellites_in_view=5, satellites_in_use=2)
+    row = data_logger.take_one_reading({"gps": FakeGPS(fix_without_position)})
     assert row["gps_has_fix"] is False
-    assert row["gps_satellites"] == 2
+    assert row["gps_satellites_in_use"] == 2
+    assert row["gps_satellites_in_view"] == 5
     assert row["latitude_degrees"] == "" and row["longitude_degrees"] == ""
 
 

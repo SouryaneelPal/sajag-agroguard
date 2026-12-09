@@ -9,10 +9,10 @@ Wiring (HC-SR04 -> Raspberry Pi 4, physical pin numbers):
     !! The Echo pin outputs 5 V, which would damage the Pi's 3.3 V GPIO. !!
     Echo ---[ 1 kOhm ]---+---> GPIO24 (pin 18)
                          |
-                     [ 2 kOhm ]
+                     [ 2.2 kOhm ]
                          |
                         GND
-    5 V x 2k / (1k + 2k) = 3.33 V at the GPIO pin.
+    1 kOhm + 2.2 kOhm divider: 5 V x 2.2k / (1k + 2.2k) = about 3.4 V at the GPIO pin.
 
 How it works: the Pi sends a 10 microsecond pulse on Trig; the sensor sends an
 ultrasonic burst and holds Echo HIGH until the echo returns. The HIGH time
