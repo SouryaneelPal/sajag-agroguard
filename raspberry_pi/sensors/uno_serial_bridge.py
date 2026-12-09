@@ -7,7 +7,10 @@ Wiring:
     Water sensor S -> Uno A0, + -> Uno 5V, - -> Uno GND (handled by the Uno sketch).
 
 Expected line format, one per second:
-    {"device":"uno","sensor":"water","raw_value":512,"voltage":2.50,"uptime_ms":12000}
+    {"device":"uno","sensor":"water","raw_value":512,"voltage":2.50,"uptime_ms":12000,"valve":"closed"}
+
+The same sketch also takes valve commands (DOSE / STOP / HEARTBEAT); send_command() writes
+them, and sensors/uno_valve_control.py turns them into safe, checked calls.
 """
 
 from __future__ import annotations
@@ -84,6 +87,17 @@ class UnoSerialBridge:
             if message is not None:
                 messages_received.append(message)
         return messages_received
+
+    def send_command(self, command_text: str) -> None:
+        """Send one text command line to the Uno, for example "HEARTBEAT".
+
+        The sketch reads until a newline, so one is added here. Only plain ASCII is
+        allowed: the Uno compares bytes, and anything else could never match a command.
+        """
+        if not command_text.isascii() or "\n" in command_text or "\r" in command_text:
+            raise ValueError(f"Uno commands must be one line of plain ASCII, got {command_text!r}")
+        self.serial_connection.write((command_text + "\n").encode("ascii"))
+        self.serial_connection.flush()  # push it out now instead of waiting in the OS buffer
 
     def close(self) -> None:
         self.serial_connection.close()
