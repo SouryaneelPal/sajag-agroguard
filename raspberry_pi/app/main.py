@@ -110,6 +110,14 @@ def create_app(db_path=None):
     #      can reach the Pi on the network can approve a dose.
     #   2. Replace allow_origins=["*"] with a short list of the dashboard's own
     #      addresses, so other websites cannot send requests from a farmer's browser.
+    #   3. Stop trusting the "sender" number sent to POST /api/sms/reply. Anyone on the
+    #      network can type a whitelisted number and approve a dose. Real SMS replies
+    #      should come only from the modem code on the Pi (for example an internal-only
+    #      route or a shared secret), never from a number the caller supplies.
+    #   4. Stop trusting "who" in POST /api/dose/{dose_id}/approve. The audit log should
+    #      record the logged-in user, not a name typed into the request body.
+    #   5. Protect POST /api/signal and the /api/sync/* endpoints too: today anyone can
+    #      switch the app online/offline or add items to the cloud sync queue.
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
