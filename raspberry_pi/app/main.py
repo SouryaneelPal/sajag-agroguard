@@ -104,6 +104,13 @@ def create_app(db_path=None):
         db_path = database_path_from_environment()
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)   # e.g. creates raspberry_pi/data/
     app = FastAPI(title="Sajag AgroGuard")
+    # TODO(security): before ANY real pump or valve is connected:
+    #   1. Add authentication to the dose-approval endpoints (POST /api/dose/propose,
+    #      POST /api/dose/{dose_id}/approve and POST /api/sms/reply). Today anyone who
+    #      can reach the Pi on the network can approve a dose.
+    #   2. Replace allow_origins=["*"] with a short list of the dashboard's own
+    #      addresses, so other websites cannot send requests from a farmer's browser.
+    # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
     conn.execute("INSERT OR IGNORE INTO whitelist VALUES(?,?)", (DEFAULT_PHONE, "Demo farm"))
@@ -169,6 +176,8 @@ def create_app(db_path=None):
         return {"online": signal_update.online, **(flush() if signal_update.online else {})}
 
     # ---------------- doses and SMS
+    # TODO(security): these endpoints need authentication before a real pump or valve
+    # is connected (see the TODO at the top of create_app).
     @app.post("/api/dose/propose")
     def propose(proposal: Propose):
         litres = dosing.water_litres(30, proposal.now_pct, 0.30, 10)
