@@ -139,11 +139,18 @@ open-source libraries and tools, and thank their authors:
 | [gpiozero](https://github.com/gpiozero/gpiozero) | HC-SR04 timing on GPIO | BSD-3-Clause |
 | [lgpio](https://abyz.me.uk/lg/) | GPIO back-end for gpiozero | Unlicense |
 | [PyYAML](https://github.com/yaml/pyyaml) | Reading `config.yaml` | MIT |
+| [FastAPI](https://github.com/fastapi/fastapi) (with Starlette and Pydantic) | Backend web API (`raspberry_pi/app/`) | MIT (Starlette: BSD-3-Clause) |
+| [Uvicorn](https://github.com/encode/uvicorn) | Web server for the backend | BSD-3-Clause |
+| [HTTPX](https://github.com/encode/httpx) | FastAPI test client in the unit tests | BSD-3-Clause |
 | [pytest](https://pytest.org) | Hardware-free tests | MIT |
 | [Ruff](https://github.com/astral-sh/ruff) | Code checking | MIT |
 | [arduino-cli](https://github.com/arduino/arduino-cli) | Compiling firmware in CI | GPL-3.0 |
 | [GitHub Actions](https://docs.github.com/actions) (`actions/checkout`, `actions/setup-python`, `actions/cache`, `arduino/setup-arduino-cli`) | CI and releases | MIT |
 | [Arduino core](https://github.com/arduino/ArduinoCore-avr) / [Arduino-ESP32 core](https://github.com/espressif/arduino-esp32) | Uno and ESP32 firmware | LGPL-2.1 |
+
+Fonts: Noto Sans Devanagari and Noto Sans Tamil, © The Noto Project Authors,
+SIL OFL 1.1. They are bundled in `docs/fonts/` so the UI works offline; the
+licence is in [`docs/fonts/OFL.txt`](docs/fonts/OFL.txt).
 
 The sensor register maps and compensation formulas come from the manufacturers'
 datasheets: InvenSense MPU-6000/MPU-6050 Register Map, Bosch Sensortec BMP180
