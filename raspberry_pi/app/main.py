@@ -1,6 +1,9 @@
 """Sajag backend (runs on the Raspberry Pi).
 Run from raspberry_pi/:   uvicorn app.main:app --reload
-UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs"""
+UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs
+
+Database file: raspberry_pi/data/sajag.db by default. Set the SAJAG_DB_PATH
+environment variable to use a different file."""
 import json
 import os
 import time
@@ -16,6 +19,9 @@ from . import audit, db, dosing, phase0, simulator, sms
 DEFAULT_PHONE = "+910000000001"                          # change to a real test number
 WATER_CAP_L = float(os.getenv("WATER_CAP_L", "350"))     # KVK hard limit
 DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"  # repo-root/docs
+# raspberry_pi/data/sajag.db, worked out from this file's location so it is the same
+# whichever folder uvicorn is started from. *.db files are git-ignored.
+DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[1] / "data" / "sajag.db"
 SYNC_KINDS = ("scan", "dose", "audit")
 
 
@@ -86,7 +92,17 @@ class EnqueueIn(BaseModel):
     payload: dict
 
 
-def create_app(db_path="sajag.db"):
+def database_path_from_environment():
+    """SAJAG_DB_PATH if it is set, otherwise raspberry_pi/data/sajag.db."""
+    return Path(os.getenv("SAJAG_DB_PATH", str(DEFAULT_DATABASE_PATH)))
+
+
+def create_app(db_path=None):
+    """Build the app around one SQLite file. Tests pass a file inside pytest's tmp_path;
+    with no argument the path comes from database_path_from_environment()."""
+    if db_path is None:
+        db_path = database_path_from_environment()
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)   # e.g. creates raspberry_pi/data/
     app = FastAPI(title="Sajag AgroGuard")
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
@@ -242,4 +258,12 @@ def create_app(db_path="sajag.db"):
         app.mount("/ui", StaticFiles(directory=str(DOCS_DIR)), name="ui")
     return app
 
-app = create_app()
+
+def __getattr__(name):
+    """Builds the module-level `app` the first time it is asked for (uvicorn's
+    "app.main:app" does this), not when the module is imported. So importing
+    create_app, as the tests do, never creates a database file."""
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -38,5 +38,9 @@ build/
 .idea/
 
 # ---------- Local databases ----------
+# Includes raspberry_pi/data/sajag.db and the -wal / -shm side files SQLite makes in WAL mode.
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite*
