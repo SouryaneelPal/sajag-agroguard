@@ -5,28 +5,30 @@ import time
 
 GENESIS = "0" * 64
 
-def _hash(prev, ts, who, action):
-    return hashlib.sha256(f"{prev}|{ts}|{who}|{action}".encode()).hexdigest()
+def _hash(previous_hash, timestamp_text, who, action):
+    return hashlib.sha256(f"{previous_hash}|{timestamp_text}|{who}|{action}".encode()).hexdigest()
 
 def append(conn, who, action):
-    row = conn.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
-    prev = row[0] if row else GENESIS
-    ts = time.strftime("%Y-%m-%dT%H:%M:%S")
-    h = _hash(prev, ts, who, action)
+    last_row = conn.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
+    previous_hash = last_row[0] if last_row else GENESIS
+    timestamp_text = time.strftime("%Y-%m-%dT%H:%M:%S")
+    new_hash = _hash(previous_hash, timestamp_text, who, action)
     conn.execute("INSERT INTO audit(ts,who,action,prev_hash,hash) VALUES(?,?,?,?,?)",
-                 (ts, who, action, prev, h))
+                 (timestamp_text, who, action, previous_hash, new_hash))
     conn.commit()
-    return h
+    return new_hash
 
 def verify(conn):
-    prev = GENESIS
-    for ts, who, action, p, h in conn.execute(
+    expected_previous_hash = GENESIS
+    for timestamp_text, who, action, stored_previous_hash, stored_hash in conn.execute(
             "SELECT ts,who,action,prev_hash,hash FROM audit ORDER BY id"):
-        if p != prev or _hash(prev, ts, who, action) != h:
+        if (stored_previous_hash != expected_previous_hash
+                or _hash(expected_previous_hash, timestamp_text, who, action) != stored_hash):
             return False
-        prev = h
+        expected_previous_hash = stored_hash
     return True
 
 def all_rows(conn):
-    cur = conn.execute("SELECT ts,who,action,prev_hash,hash FROM audit ORDER BY id")
-    return [dict(zip(("ts", "who", "action", "prev_hash", "hash"), r, strict=True)) for r in cur]
+    cursor = conn.execute("SELECT ts,who,action,prev_hash,hash FROM audit ORDER BY id")
+    column_names = ("ts", "who", "action", "prev_hash", "hash")
+    return [dict(zip(column_names, audit_row, strict=True)) for audit_row in cursor]

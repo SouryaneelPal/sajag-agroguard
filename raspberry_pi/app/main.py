@@ -22,10 +22,10 @@ SYNC_KINDS = ("scan", "dose", "audit")
 # ---------------- cloud_sync_queue helpers: save locally first, upload when possible
 def enqueue_sync(conn, kind, payload, now=None):
     now = time.time() if now is None else now
-    cur = conn.execute("INSERT INTO cloud_sync_queue(kind,payload,next_try,created_ts) VALUES(?,?,?,?)",
-                       (kind, json.dumps(payload), now, now))
+    cursor = conn.execute("INSERT INTO cloud_sync_queue(kind,payload,next_try,created_ts) VALUES(?,?,?,?)",
+                          (kind, json.dumps(payload), now, now))
     conn.commit()
-    return cur.lastrowid
+    return cursor.lastrowid
 
 def flush_sync(conn, send, now=None, base=1, cap=3600):
     """Try every due item. A failure waits 1 s, 2 s, 4 s ... (max 1 hour) before the next try."""
@@ -33,25 +33,25 @@ def flush_sync(conn, send, now=None, base=1, cap=3600):
     rows = conn.execute("SELECT id,kind,payload,attempts FROM cloud_sync_queue "
                         "WHERE status='PENDING' AND next_try<=? ORDER BY id", (now,)).fetchall()
     sent = failed = 0
-    for rid, kind, payload, attempts in rows:
+    for queue_item_id, kind, payload, attempts in rows:
         try:
             send(kind, json.loads(payload))
-            conn.execute("UPDATE cloud_sync_queue SET status='DONE' WHERE id=?", (rid,))
+            conn.execute("UPDATE cloud_sync_queue SET status='DONE' WHERE id=?", (queue_item_id,))
             sent += 1
         except Exception:
             attempts += 1
             conn.execute("UPDATE cloud_sync_queue SET attempts=?, next_try=? WHERE id=?",
-                         (attempts, now + min(cap, base * 2 ** (attempts - 1)), rid))
+                         (attempts, now + min(cap, base * 2 ** (attempts - 1)), queue_item_id))
             failed += 1
     conn.commit()
     return {"sent": sent, "failed": failed}
 
 def sync_queue_rows(conn, status=None):
-    q = "SELECT id,kind,payload,status,attempts,next_try,created_ts FROM cloud_sync_queue"
-    rows = conn.execute(q + (" WHERE status=?" if status else "") + " ORDER BY id",
+    query = "SELECT id,kind,payload,status,attempts,next_try,created_ts FROM cloud_sync_queue"
+    rows = conn.execute(query + (" WHERE status=?" if status else "") + " ORDER BY id",
                         (status,) if status else ()).fetchall()
-    columns = ("id", "kind", "payload", "status", "attempts", "next_try", "created_ts")
-    return [dict(zip(columns, r, strict=True)) for r in rows]
+    column_names = ("id", "kind", "payload", "status", "attempts", "next_try", "created_ts")
+    return [dict(zip(column_names, queue_row, strict=True)) for queue_row in rows]
 
 
 class Propose(BaseModel):
@@ -103,35 +103,36 @@ def create_app(db_path="sajag.db"):
         cloud.append((kind, payload))
 
     def audited(who, action):
-        h = audit.append(conn, who, action)
-        enqueue_sync(conn, "audit", {"who": who, "action": action, "hash": h})
+        audit_hash = audit.append(conn, who, action)
+        enqueue_sync(conn, "audit", {"who": who, "action": action, "hash": audit_hash})
         if state["online"]:
             flush_sync(conn, cloud_send)
-        return h
+        return audit_hash
 
     def flush():
         """Send queued SMS, then queued cloud items. Runs when signal returns."""
         rows = conn.execute("SELECT id,to_number,body FROM sms_outbox WHERE status='PENDING'").fetchall()
-        for i, to, body in rows:
-            gateway.send(to, body)
-            conn.execute("UPDATE sms_outbox SET status='SENT' WHERE id=?", (i,))
+        for sms_id, to_number, body in rows:
+            gateway.send(to_number, body)
+            conn.execute("UPDATE sms_outbox SET status='SENT' WHERE id=?", (sms_id,))
         conn.commit()
         if rows:
             audited("system", f"Sent {len(rows)} queued SMS after signal returned")
         return flush_sync(conn, cloud_send)
 
     def approve(dose_id, who):
-        d = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
-        if not d:
+        dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+        if not dose_row:
             raise HTTPException(404, "dose not found")
-        if d[0] != "proposed":
-            raise HTTPException(409, f"dose is already {d[0]}")
+        dose_status, zone, amount, unit = dose_row
+        if dose_status != "proposed":
+            raise HTTPException(409, f"dose is already {dose_status}")
         conn.execute("UPDATE doses SET status='approved' WHERE id=?", (dose_id,))
         conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
-                     (DEFAULT_PHONE, f"Sajag: approved {d[2]:.0f} {d[3]} for zone {d[1]}."))
+                     (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}."))
         conn.commit()
-        enqueue_sync(conn, "dose", {"dose": dose_id, "zone": d[1], "amount": d[2], "unit": d[3]})
-        audited(who, f"Approved dose {dose_id}: {d[2]:.0f} {d[3]}, zone {d[1]}")
+        enqueue_sync(conn, "dose", {"dose": dose_id, "zone": zone, "amount": amount, "unit": unit})
+        audited(who, f"Approved dose {dose_id}: {amount:.0f} {unit}, zone {zone}")
         if state["online"]:
             flush()
         return {"status": "approved", "sms": "sent" if state["online"] else "PENDING (offline)"}
@@ -147,67 +148,75 @@ def create_app(db_path="sajag.db"):
     def crops(ph: float, ec: float): return phase0.rank_crops(ph, ec)
 
     @app.post("/api/signal")
-    def signal(s: Signal):
-        state["online"] = s.online
-        return {"online": s.online, **(flush() if s.online else {})}
+    def signal(signal_update: Signal):
+        state["online"] = signal_update.online
+        return {"online": signal_update.online, **(flush() if signal_update.online else {})}
 
     # ---------------- doses and SMS
     @app.post("/api/dose/propose")
-    def propose(p: Propose):
-        litres = dosing.water_litres(30, p.now_pct, 0.30, 10)
+    def propose(proposal: Propose):
+        litres = dosing.water_litres(30, proposal.now_pct, 0.30, 10)
         final, capped = dosing.enforce_cap(litres, WATER_CAP_L)
-        cur = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
-                           (p.zone, "water", final, "L", WATER_CAP_L, int(capped)))
+        cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
+                              (proposal.zone, "water", final, "L", WATER_CAP_L, int(capped)))
         conn.commit()
-        audited("system", f"Proposed {final:.0f} L water, zone {p.zone}" + (" (capped)" if capped else ""))
-        return {"dose_id": cur.lastrowid, "litres": round(final, 1), "capped": capped,
+        audited("system", f"Proposed {final:.0f} L water, zone {proposal.zone}" + (" (capped)" if capped else ""))
+        return {"dose_id": cursor.lastrowid, "litres": round(final, 1), "capped": capped,
                 "cap": WATER_CAP_L, "valve_minutes": round(dosing.valve_minutes(final, 55, 4), 1)}
 
     @app.post("/api/dose/{dose_id}/approve")
-    def approve_ep(dose_id: int, a: Approve): return approve(dose_id, a.who)
+    def approve_ep(dose_id: int, approval: Approve): return approve(dose_id, approval.who)
 
     @app.post("/api/sms/reply")
-    def reply(r: Reply):
-        wl = [x[0] for x in conn.execute("SELECT number FROM whitelist")]
-        verdict = sms.interpret_reply(r.sender, r.text, wl)
-        audited("sms", f"Reply '{r.text}' from {r.sender} -> {verdict}")
-        return approve(r.dose_id, f"sms:{r.sender}") if verdict == "approve" else {"result": verdict}
+    def reply(sms_reply: Reply):
+        whitelist_numbers = [whitelist_row[0] for whitelist_row in conn.execute("SELECT number FROM whitelist")]
+        verdict = sms.interpret_reply(sms_reply.sender, sms_reply.text, whitelist_numbers)
+        audited("sms", f"Reply '{sms_reply.text}' from {sms_reply.sender} -> {verdict}")
+        if verdict == "approve":
+            return approve(sms_reply.dose_id, f"sms:{sms_reply.sender}")
+        return {"result": verdict}
 
     # ---------------- Phase 0 soil modules
     @app.post("/api/soil/icar-score")
-    def icar(i: IcarIn):
+    def icar(soil_sample: IcarIn):
         try:
-            res = phase0.score_icar_soil_type(i.ph, i.ec, i.organic_carbon, i.colour, i.texture, i.threshold)
-        except ValueError as e:
-            raise HTTPException(422, str(e)) from e
-        enqueue_sync(conn, "scan", {"kind": "icar-score", "result": res["result"], "confidence": res["confidence"]})
-        return res
+            score_result = phase0.score_icar_soil_type(soil_sample.ph, soil_sample.ec, soil_sample.organic_carbon,
+                                                       soil_sample.colour, soil_sample.texture, soil_sample.threshold)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        enqueue_sync(conn, "scan", {"kind": "icar-score", "result": score_result["result"],
+                                    "confidence": score_result["confidence"]})
+        return score_result
 
     @app.post("/api/soil/jar-test")
-    def jar(j: JarIn):
+    def jar(jar_test: JarIn):
+        drain_points = ([tuple(drain_point) for drain_point in jar_test.drain_curve]
+                        if jar_test.drain_curve else None)
         try:
-            res = phase0.analyze_jar_and_draindown(j.sand_mm, j.silt_mm, j.clay_mm,
-                                                   [tuple(p) for p in j.drain_curve] if j.drain_curve else None)
-        except ValueError as e:
-            raise HTTPException(422, str(e)) from e
-        enqueue_sync(conn, "scan", {"kind": "jar-test", **res})
-        return res
+            jar_result = phase0.analyze_jar_and_draindown(jar_test.sand_mm, jar_test.silt_mm, jar_test.clay_mm,
+                                                          drain_points)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        enqueue_sync(conn, "scan", {"kind": "jar-test", **jar_result})
+        return jar_result
 
     @app.post("/api/soil/calibrate")
-    def calibrate(c: CalIn):
-        cal = phase0.calibrate_with_kvk(c.readings, c.factors)
-        out = {"calibrated": cal, "applied": [k for k in c.readings if k in c.factors]}
-        if c.ec is not None and "ph" in cal:       # calibrate FIRST, then score crops
-            out["top_crops"] = phase0.rank_crops(cal["ph"], c.ec)
-        audited("kvk", f"Applied KVK calibration to {', '.join(out['applied']) or 'nothing'}")
-        return out
+    def calibrate(calibration_request: CalIn):
+        calibrated_readings = phase0.calibrate_with_kvk(calibration_request.readings, calibration_request.factors)
+        response = {"calibrated": calibrated_readings,
+                    "applied": [parameter_name for parameter_name in calibration_request.readings
+                                if parameter_name in calibration_request.factors]}
+        if calibration_request.ec is not None and "ph" in calibrated_readings:   # calibrate FIRST, then score crops
+            response["top_crops"] = phase0.rank_crops(calibrated_readings["ph"], calibration_request.ec)
+        audited("kvk", f"Applied KVK calibration to {', '.join(response['applied']) or 'nothing'}")
+        return response
 
     # ---------------- cloud sync
     @app.post("/api/sync/enqueue")
-    def sync_enqueue(e: EnqueueIn):
-        if e.kind not in SYNC_KINDS:
+    def sync_enqueue(sync_item: EnqueueIn):
+        if sync_item.kind not in SYNC_KINDS:
             raise HTTPException(422, f"kind must be one of {SYNC_KINDS}")
-        return {"id": enqueue_sync(conn, e.kind, e.payload)}
+        return {"id": enqueue_sync(conn, sync_item.kind, sync_item.payload)}
 
     @app.post("/sync/flush")
     @app.post("/api/sync/flush")
@@ -219,7 +228,7 @@ def create_app(db_path="sajag.db"):
     @app.get("/api/sync/queue")
     def sync_queue(status: str | None = None):
         rows = sync_queue_rows(conn, status)
-        pending = sum(r["status"] == "PENDING" for r in rows) if not status else len(rows)
+        pending = sum(queue_row["status"] == "PENDING" for queue_row in rows) if not status else len(rows)
         return {"online": state["online"], "pending": pending, "items": rows}
 
     # ---------------- audit

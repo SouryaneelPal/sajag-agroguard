@@ -1,27 +1,27 @@
 """Phase 0: soil map (IDW) and crop ranking. Crop ranges below are EXAMPLES
 only; replace them with values agreed with your KVK."""
 
-def idw(points, x, y, p=2):
+def idw(points, target_x, target_y, power=2):
     """points = [(px, py, value)]. z = sum(w*z) / sum(w), w = 1 / d^p."""
-    num = den = 0.0
-    for px, py, v in points:
-        d2 = (px - x) ** 2 + (py - y) ** 2
-        if d2 == 0:
-            return v
-        w = 1 / (d2 ** (p / 2))
-        num += w * v
-        den += w
-    return num / den
+    weighted_sum = weight_total = 0.0
+    for point_x, point_y, point_value in points:
+        squared_distance = (point_x - target_x) ** 2 + (point_y - target_y) ** 2
+        if squared_distance == 0:
+            return point_value
+        weight = 1 / (squared_distance ** (power / 2))
+        weighted_sum += weight * point_value
+        weight_total += weight
+    return weighted_sum / weight_total
 
-def membership(v, ideal_lo, ideal_hi, limit_lo, limit_hi):
+def membership(value, ideal_lo, ideal_hi, limit_lo, limit_hi):
     """1 inside the ideal range, falling linearly to 0 at the limits."""
-    if ideal_lo <= v <= ideal_hi:
+    if ideal_lo <= value <= ideal_hi:
         return 1.0
-    if v <= limit_lo or v >= limit_hi:
+    if value <= limit_lo or value >= limit_hi:
         return 0.0
-    if v < ideal_lo:
-        return (v - limit_lo) / (ideal_lo - limit_lo)
-    return (limit_hi - v) / (limit_hi - ideal_hi)
+    if value < ideal_lo:
+        return (value - limit_lo) / (ideal_lo - limit_lo)
+    return (limit_hi - value) / (limit_hi - ideal_hi)
 
 # crop: factor -> (ideal_lo, ideal_hi, limit_lo, limit_hi); EC in dS/m
 CROPS = {
@@ -34,13 +34,13 @@ CROPS = {
 WEIGHTS = {"ph": 0.5, "ec": 0.5}
 
 def rank_crops(ph, ec, top=3):
-    out = []
-    for name, f in CROPS.items():
-        m = {"ph": membership(ph, *f["ph"]), "ec": membership(ec, *f["ec"])}
-        vetoed = any(v == 0 for v in m.values())   # hard veto
-        score = 0.0 if vetoed else sum(WEIGHTS[k] * m[k] for k in m)
-        out.append({"crop": name, "score": round(score, 2), "vetoed": vetoed})
-    return sorted(out, key=lambda r: -r["score"])[:top]
+    crop_results = []
+    for crop_name, crop_ranges in CROPS.items():
+        memberships = {"ph": membership(ph, *crop_ranges["ph"]), "ec": membership(ec, *crop_ranges["ec"])}
+        vetoed = any(membership_value == 0 for membership_value in memberships.values())   # hard veto
+        score = 0.0 if vetoed else sum(WEIGHTS[factor] * memberships[factor] for factor in memberships)
+        crop_results.append({"crop": crop_name, "score": round(score, 2), "vetoed": vetoed})
+    return sorted(crop_results, key=lambda crop_result: -crop_result["score"])[:top]
 
 
 # ---------------------------------------------------------------------------
@@ -64,18 +64,18 @@ _NEAR_COLOUR = {frozenset(("red_orange", "dark_red")): 0.5,
                 frozenset(("very_dark", "dark_brown")): 0.5,
                 frozenset(("grey_brown", "dark_brown")): 0.3}
 
-def _range_fit(v, lo, hi, tol):
-    if lo <= v <= hi:
+def _range_fit(value, low, high, tolerance):
+    if low <= value <= high:
         return 1.0
-    d = lo - v if v < lo else v - hi
-    return max(0.0, 1 - d / tol)
+    distance_outside = low - value if value < low else value - high
+    return max(0.0, 1 - distance_outside / tolerance)
 
 def _colour_fit(seen, expected):
     return 1.0 if seen == expected else _NEAR_COLOUR.get(frozenset((seen, expected)), 0.0)
 
 def _texture_fit(seen, allowed):
-    i = TEXTURES.index(seen)
-    return max(0.0, 1 - min(abs(i - TEXTURES.index(a)) for a in allowed) / 2)
+    seen_index = TEXTURES.index(seen)
+    return max(0.0, 1 - min(abs(seen_index - TEXTURES.index(allowed_texture)) for allowed_texture in allowed) / 2)
 
 def score_icar_soil_type(ph, ec, organic_carbon, colour, texture, threshold=0.70):
     """Scores the 6 ICAR types. Returns 'Check with KVK' when overall confidence is
@@ -83,25 +83,30 @@ def score_icar_soil_type(ph, ec, organic_carbon, colour, texture, threshold=0.70
     what the eye sees (colour, texture) points to a different one."""
     if colour not in COLOURS or texture not in TEXTURES:
         raise ValueError(f"colour must be one of {COLOURS}; texture one of {TEXTURES}")
-    w = W_ICAR
+    weights = W_ICAR
     rows = []
-    for name, p in ICAR_TYPES.items():
-        f = {"ph": _range_fit(ph, *p["ph"], 0.5), "ec": _range_fit(ec, *p["ec"], 1.0),
-             "oc": _range_fit(organic_carbon, *p["oc"], 0.3),
-             "colour": _colour_fit(colour, p["colour"]), "texture": _texture_fit(texture, p["texture"])}
-        chem = (w["ph"] * f["ph"] + w["ec"] * f["ec"] + w["oc"] * f["oc"]) / (w["ph"] + w["ec"] + w["oc"])
-        vis = (w["colour"] * f["colour"] + w["texture"] * f["texture"]) / (w["colour"] + w["texture"])
-        total = sum(w[k] * f[k] for k in w)
-        rows.append({"type": name, "score": round(total, 2), "chem": round(chem, 2), "visual": round(vis, 2)})
-    rows.sort(key=lambda r: -r["score"])
+    for soil_type_name, profile in ICAR_TYPES.items():
+        fits = {"ph": _range_fit(ph, *profile["ph"], 0.5), "ec": _range_fit(ec, *profile["ec"], 1.0),
+                "oc": _range_fit(organic_carbon, *profile["oc"], 0.3),
+                "colour": _colour_fit(colour, profile["colour"]),
+                "texture": _texture_fit(texture, profile["texture"])}
+        chemistry_score = ((weights["ph"] * fits["ph"] + weights["ec"] * fits["ec"] + weights["oc"] * fits["oc"])
+                           / (weights["ph"] + weights["ec"] + weights["oc"]))
+        visual_score = ((weights["colour"] * fits["colour"] + weights["texture"] * fits["texture"])
+                        / (weights["colour"] + weights["texture"]))
+        total = sum(weights[factor] * fits[factor] for factor in weights)
+        rows.append({"type": soil_type_name, "score": round(total, 2), "chem": round(chemistry_score, 2),
+                     "visual": round(visual_score, 2)})
+    rows.sort(key=lambda row: -row["score"])
     best = rows[0]
-    chem_ok = [r for r in rows if r["chem"] >= 0.8]
-    vis_ok = [r for r in rows if r["visual"] >= 0.8]
-    conflict = bool(chem_ok) and bool(vis_ok) and not any(r["chem"] >= 0.8 and r["visual"] >= 0.8 for r in rows)
+    chemistry_matches = [row for row in rows if row["chem"] >= 0.8]
+    visual_matches = [row for row in rows if row["visual"] >= 0.8]
+    conflict = (bool(chemistry_matches) and bool(visual_matches)
+                and not any(row["chem"] >= 0.8 and row["visual"] >= 0.8 for row in rows))
     low = best["score"] < threshold
     if conflict:
-        reason = (f"Chemistry fits {', '.join(r['type'] for r in chem_ok)} but colour/texture fit "
-                  f"{', '.join(r['type'] for r in vis_ok)}: readings conflict")
+        reason = (f"Chemistry fits {', '.join(row['type'] for row in chemistry_matches)} but colour/texture fit "
+                  f"{', '.join(row['type'] for row in visual_matches)}: readings conflict")
     elif low:
         reason = f"Confidence {best['score']} is below the {threshold} threshold"
     else:
@@ -151,7 +156,7 @@ def analyze_jar_and_draindown(sand_mm, silt_mm, clay_mm, drain_curve=None):
     total = sand_mm + silt_mm + clay_mm
     if total <= 0:
         raise ValueError("layer heights must add up to more than 0")
-    sand, silt, clay = (round(v / total * 100, 1) for v in (sand_mm, silt_mm, clay_mm))
+    sand, silt, clay = (round(layer_mm / total * 100, 1) for layer_mm in (sand_mm, silt_mm, clay_mm))
     usda = usda_texture_class(sand, silt, clay)
     out = {"sand_pct": sand, "silt_pct": silt, "clay_pct": clay, "usda_class": usda,
            "coarse_class": _COARSE.get(usda, "Loamy")}
@@ -180,23 +185,29 @@ _LIMITS = {"ph": (0.0, 14.0)}
 def calibrate_with_kvk(readings, factors):
     """readings = {'ph': 6.1, 'N': 210}; factors = {'ph': {'slope': 0.95, 'offset': 0.3}, ...}.
     Parameters without factors pass through unchanged. Results are kept in a sane range."""
-    out = {}
-    for key, raw in readings.items():
-        f = factors.get(key)
-        val = f.get("slope", 1.0) * raw + f.get("offset", 0.0) if f else raw
-        lo, hi = _LIMITS.get(key, (0.0, float("inf")))
-        out[key] = round(min(max(val, lo), hi), 3)
-    return out
+    calibrated_readings = {}
+    for parameter_name, raw_value in readings.items():
+        parameter_factors = factors.get(parameter_name)
+        if parameter_factors:
+            adjusted_value = parameter_factors.get("slope", 1.0) * raw_value + parameter_factors.get("offset", 0.0)
+        else:
+            adjusted_value = raw_value
+        lowest_allowed, highest_allowed = _LIMITS.get(parameter_name, (0.0, float("inf")))
+        calibrated_readings[parameter_name] = round(min(max(adjusted_value, lowest_allowed), highest_allowed), 3)
+    return calibrated_readings
 
 def fit_kvk_factors(pairs):
     """Turn lab results [(probe, lab), ...] into slope/offset. One pair -> shift only."""
-    n = len(pairs)
-    if n == 0:
+    pair_count = len(pairs)
+    if pair_count == 0:
         raise ValueError("need at least one (probe, lab) pair")
-    xs, ys = [p[0] for p in pairs], [p[1] for p in pairs]
-    mx, my = sum(xs) / n, sum(ys) / n
-    sxx = sum((x - mx) ** 2 for x in xs)
-    if n == 1 or sxx < 1e-9:
-        return {"slope": 1.0, "offset": my - mx}
-    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / sxx
-    return {"slope": slope, "offset": my - slope * mx}
+    probe_values = [pair[0] for pair in pairs]
+    lab_values = [pair[1] for pair in pairs]
+    probe_mean = sum(probe_values) / pair_count
+    lab_mean = sum(lab_values) / pair_count
+    probe_spread = sum((probe_value - probe_mean) ** 2 for probe_value in probe_values)
+    if pair_count == 1 or probe_spread < 1e-9:
+        return {"slope": 1.0, "offset": lab_mean - probe_mean}
+    slope = sum((probe_value - probe_mean) * (lab_value - lab_mean)
+                for probe_value, lab_value in zip(probe_values, lab_values, strict=True)) / probe_spread
+    return {"slope": slope, "offset": lab_mean - slope * probe_mean}
