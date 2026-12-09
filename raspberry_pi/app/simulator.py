@@ -2,6 +2,7 @@
 Swap this for real sensor readers later (same output shape)."""
 import random
 
+
 def make_field(seed=7, rows=4, cols=6):
     rng = random.Random(seed)
     return [{"zone": i + 1, "x": i % cols, "y": i // cols,

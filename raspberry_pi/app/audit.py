@@ -1,6 +1,7 @@
 """Append-only audit log. Each row stores the hash of the row before it,
 so editing any old row breaks the chain and verify() returns False."""
-import hashlib, time
+import hashlib
+import time
 
 GENESIS = "0" * 64
 
@@ -28,4 +29,4 @@ def verify(conn):
 
 def all_rows(conn):
     cur = conn.execute("SELECT ts,who,action,prev_hash,hash FROM audit ORDER BY id")
-    return [dict(zip(("ts", "who", "action", "prev_hash", "hash"), r)) for r in cur]
+    return [dict(zip(("ts", "who", "action", "prev_hash", "hash"), r, strict=True)) for r in cur]

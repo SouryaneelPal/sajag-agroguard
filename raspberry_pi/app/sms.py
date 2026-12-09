@@ -7,7 +7,8 @@ class BaseSMSGateway:
 class MockSMSGateway(BaseSMSGateway):
     def __init__(self): self.sent = []
     def send(self, to, body):
-        self.sent.append((to, body)); return True
+        self.sent.append((to, body))
+        return True
 
 def normalise(number): return "".join(c for c in number if c.isdigit() or c == "+")
 

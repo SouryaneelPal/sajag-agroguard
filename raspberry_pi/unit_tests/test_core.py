@@ -1,7 +1,11 @@
-import sqlite3, pytest
+import sqlite3
+
+import pytest
 from fastapi.testclient import TestClient
+
 from app import audit, db, dosing, phase0
 from app.main import create_app
+
 
 def test_dose_maths_match_the_proposal():
     assert round(dosing.water_litres(30, 20, 0.30, 10)) == 300
@@ -24,7 +28,8 @@ def test_crop_veto_salty_soil_removes_maize():
 
 def test_audit_chain_and_tamper_detection(tmp_path):
     c = db.connect(str(tmp_path / "t.db"))
-    audit.append(c, "a", "one"); audit.append(c, "b", "two")
+    audit.append(c, "a", "one")
+    audit.append(c, "b", "two")
     assert audit.verify(c)
     with pytest.raises(sqlite3.DatabaseError):          # triggers block edits
         c.execute("UPDATE audit SET action='x' WHERE id=1")

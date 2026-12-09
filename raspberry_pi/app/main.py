@@ -1,12 +1,16 @@
 """Sajag backend (runs on the Raspberry Pi).
 Run from raspberry_pi/:   uvicorn app.main:app --reload
 UI prototype:  http://127.0.0.1:8000/ui/ui-prototype.html     API docs:  /docs"""
-import json, os, time
+import json
+import os
+import time
 from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
 from . import audit, db, dosing, phase0, simulator, sms
 
 DEFAULT_PHONE = "+910000000001"                          # change to a real test number
@@ -44,8 +48,10 @@ def flush_sync(conn, send, now=None, base=1, cap=3600):
 
 def sync_queue_rows(conn, status=None):
     q = "SELECT id,kind,payload,status,attempts,next_try,created_ts FROM cloud_sync_queue"
-    rows = conn.execute(q + (" WHERE status=?" if status else "") + " ORDER BY id", (status,) if status else ()).fetchall()
-    return [dict(zip(("id", "kind", "payload", "status", "attempts", "next_try", "created_ts"), r)) for r in rows]
+    rows = conn.execute(q + (" WHERE status=?" if status else "") + " ORDER BY id",
+                        (status,) if status else ()).fetchall()
+    columns = ("id", "kind", "payload", "status", "attempts", "next_try", "created_ts")
+    return [dict(zip(columns, r, strict=True)) for r in rows]
 
 
 class Propose(BaseModel):
@@ -173,7 +179,7 @@ def create_app(db_path="sajag.db"):
         try:
             res = phase0.score_icar_soil_type(i.ph, i.ec, i.organic_carbon, i.colour, i.texture, i.threshold)
         except ValueError as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, str(e)) from e
         enqueue_sync(conn, "scan", {"kind": "icar-score", "result": res["result"], "confidence": res["confidence"]})
         return res
 
@@ -183,7 +189,7 @@ def create_app(db_path="sajag.db"):
             res = phase0.analyze_jar_and_draindown(j.sand_mm, j.silt_mm, j.clay_mm,
                                                    [tuple(p) for p in j.drain_curve] if j.drain_curve else None)
         except ValueError as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, str(e)) from e
         enqueue_sync(conn, "scan", {"kind": "jar-test", **res})
         return res
 
@@ -213,8 +219,8 @@ def create_app(db_path="sajag.db"):
     @app.get("/api/sync/queue")
     def sync_queue(status: str | None = None):
         rows = sync_queue_rows(conn, status)
-        return {"online": state["online"], "pending": sum(r["status"] == "PENDING" for r in rows) if not status else len(rows),
-                "items": rows}
+        pending = sum(r["status"] == "PENDING" for r in rows) if not status else len(rows)
+        return {"online": state["online"], "pending": pending, "items": rows}
 
     # ---------------- audit
     @app.get("/api/audit")

@@ -52,8 +52,8 @@ def rank_crops(ph, ec, top=3):
 ICAR_TYPES = {
     "Alluvial":        dict(ph=(6.5, 8.0), ec=(0, 1.0), oc=(0.3, 0.75), colour="grey_brown", texture=("Loamy",)),
     "Black/Regur":     dict(ph=(7.5, 8.5), ec=(0, 2.0), oc=(0.4, 0.9),  colour="very_dark",  texture=("Clayey",)),
-    "Red":             dict(ph=(5.5, 7.0), ec=(0, 1.0), oc=(0.2, 0.6),  colour="red_orange", texture=("Sandy", "Loamy")),
-    "Laterite":        dict(ph=(4.5, 6.0), ec=(0, 0.5), oc=(0.2, 0.6),  colour="dark_red",   texture=("Sandy", "Loamy")),
+    "Red":             dict(ph=(5.5, 7.0), ec=(0, 1.0), oc=(0.2, 0.6), colour="red_orange", texture=("Sandy", "Loamy")),
+    "Laterite":        dict(ph=(4.5, 6.0), ec=(0, 0.5), oc=(0.2, 0.6), colour="dark_red",   texture=("Sandy", "Loamy")),
     "Arid/Desert":     dict(ph=(7.5, 8.5), ec=(0, 3.0), oc=(0.0, 0.3),  colour="pale_sandy", texture=("Sandy",)),
     "Forest/Mountain": dict(ph=(4.5, 6.5), ec=(0, 0.5), oc=(0.75, 3.0), colour="dark_brown", texture=("Loamy",)),
 }
@@ -116,19 +116,30 @@ def score_icar_soil_type(ph, ec, organic_carbon, colour, texture, threshold=0.70
 # ---------------------------------------------------------------------------
 def usda_texture_class(sand, silt, clay):
     """USDA texture triangle (percentages that add to ~100)."""
-    if silt + 1.5 * clay < 15: return "Sand"
-    if silt + 2 * clay < 30: return "Loamy sand"
+    if silt + 1.5 * clay < 15:
+        return "Sand"
+    if silt + 2 * clay < 30:
+        return "Loamy sand"
     if (7 <= clay < 20 and sand > 52 and silt + 2 * clay >= 30) or (clay < 7 and silt < 50 and silt + 2 * clay >= 30):
         return "Sandy loam"
-    if 7 <= clay < 27 and 28 <= silt < 50 and sand <= 52: return "Loam"
-    if (silt >= 50 and 12 <= clay < 27) or (50 <= silt < 80 and clay < 12): return "Silt loam"
-    if silt >= 80 and clay < 12: return "Silt"
-    if 20 <= clay < 35 and silt < 28 and sand > 45: return "Sandy clay loam"
-    if 27 <= clay < 40 and 20 < sand <= 45: return "Clay loam"
-    if 27 <= clay < 40 and sand <= 20: return "Silty clay loam"
-    if clay >= 35 and sand > 45: return "Sandy clay"
-    if clay >= 40 and silt >= 40: return "Silty clay"
-    if clay >= 40: return "Clay"
+    if 7 <= clay < 27 and 28 <= silt < 50 and sand <= 52:
+        return "Loam"
+    if (silt >= 50 and 12 <= clay < 27) or (50 <= silt < 80 and clay < 12):
+        return "Silt loam"
+    if silt >= 80 and clay < 12:
+        return "Silt"
+    if 20 <= clay < 35 and silt < 28 and sand > 45:
+        return "Sandy clay loam"
+    if 27 <= clay < 40 and 20 < sand <= 45:
+        return "Clay loam"
+    if 27 <= clay < 40 and sand <= 20:
+        return "Silty clay loam"
+    if clay >= 35 and sand > 45:
+        return "Sandy clay"
+    if clay >= 40 and silt >= 40:
+        return "Silty clay"
+    if clay >= 40:
+        return "Clay"
     return "Loam"
 
 _COARSE = {"Sand": "Sandy", "Loamy sand": "Sandy", "Sandy loam": "Sandy", "Clay": "Clayey", "Silty clay": "Clayey",
@@ -187,5 +198,5 @@ def fit_kvk_factors(pairs):
     sxx = sum((x - mx) ** 2 for x in xs)
     if n == 1 or sxx < 1e-9:
         return {"slope": 1.0, "offset": my - mx}
-    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / sxx
     return {"slope": slope, "offset": my - slope * mx}
