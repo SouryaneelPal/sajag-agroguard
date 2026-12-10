@@ -14,7 +14,7 @@ and recorded the result.
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
-| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below); not tested through the Pi yet. The backend's approve → DOSE → HEARTBEAT flow (`app/valve.py`, `SAJAG_VALVE=uno`) is only tested with a fake serial port so far |
+| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -119,8 +119,8 @@ Safety limits, built into the Uno so they still hold if the Pi software has a bu
 
 The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). The backend uses it
 through `app/valve.py` when started with `SAJAG_VALVE=uno`: approving a dose sends `DOSE`,
-a background thread sends `HEARTBEAT` every 3 s, and Stop sends `STOP`. That path has only
-been tested with a fake serial port, not with the real Uno through the Pi yet.
+a background thread sends `HEARTBEAT` every 3 s, and Stop sends `STOP`. It was tested
+with the real Uno through the Pi on 10 Dec 2026 (next section).
 
 Test set-up: Uno on the Mac's USB (`/dev/cu.usbserial-10`), sketch uploaded with
 `arduino-cli`, driven by `UnoValveController`. The whole test was run three times.
@@ -144,7 +144,33 @@ Times are measured on the Mac from sending the command; `open_ms` is the Uno's o
   it read `closed` throughout. In normal use the driver throws away the first 2 s anyway.
 - The times in the table come from the Uno's replies and events. The LED itself
   was not timed.
-- Still to do: repeat this test with the Uno plugged into the Pi.
+- The Uno-on-the-Pi test is the next section.
+
+## Approve drives the valve, through the Pi (10 Dec 2026)
+
+Set-up: Uno (CH340 clone, `water_sensor_bridge` sketch) plugged into the Pi by USB
+(`/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0`). Backend on the Pi, branch
+`approve-drives-valve`, started with `SAJAG_VALVE=uno SAJAG_DEMO_MODE=1` and a throw-away
+database in `/tmp`. Every step was driven with HTTP requests on the Pi (not the UI), polling
+`GET /api/valve/state` every 0.5 s. The backend checks the Uno once a second, so a "closed"
+time measured by the Pi can be up to about 1.5 s late. LED times are from a stopwatch.
+`vcgencmd get_throttled` was `0x0` (no under-voltage) before and after.
+
+| Test | Expected | Measured by the Pi | LED (stopwatch) | Result |
+|---|---|---|---|---|
+| A. Approve, 10 s demo run | LED on within ~1 s, off after ~10 s; `completed`, `dose complete` | Uno replied `accepted` to `DOSE 10` 0.02 s after approve; heartbeats at 3.6, 6.6, 9.6 s (3); closed seen at 10.65 s, reason `dose complete`; status `completed`; audited | On instantly, off after about 10.06 s | Pass |
+| B. Stop mid-dose (60 s run) | LED off at once; `stopped`, audited | `DOSE 60` accepted; 1 heartbeat; `STOP` sent at 5.07 s, Uno replied `closed` (`stop command`) at once; status `stopped`, `valve_closed_confirmed: true`; audited | On instantly, off after about 5.1 s | Pass |
+| C. Pi crash: `kill -9` of the backend ~10 s into a 60 s run | LED goes off by itself within ~10 s of the kill, long before 60 s | Backend killed at 10.19 s; heartbeats about every 3 s, the last one due at about 10.1 s. After a restart the dose showed `aborted (backend restarted)`, audited, chain OK | Stayed on after the kill, off about 20 s after it came on (about 10 s after the kill) | Pass |
+| D. Freeze (`kill -STOP`) | only needed if C closed the valve at the moment of the kill | Not run: in C the LED stayed on after the kill, so closing the port did not reset the Uno | — | Not needed |
+| E. One port owner | backend saves water readings; `data_logger.py` skips the Uno | `/api/readings/latest` showed `water_sensor` (`raw_value` 0, dry); 65 readings saved, one every 5 s; `SAJAG_VALVE=uno python data_logger.py --once --no-database` printed `[skip] Arduino Uno: SAJAG_VALVE=uno, so the backend owns its serial port…` | — | Pass |
+
+- In test C the LED went off 10 s after the **last heartbeat** (about 10.1 s), not at the
+  kill (10.19 s). This is the Uno's own safety cut-off working with no help from the Pi.
+- Stopping the backend with Ctrl+C (`kill -INT`) shut it down cleanly. No dose was running
+  at that moment, so the "STOP first on shut-down" step was not seen on hardware (it is
+  covered by a unit test).
+- Not tested yet: a real valve or pump (the LED on pin 13 still stands in), and the UI
+  driving the real Uno (the UI was only checked against the mock valve).
 
 ## To buy
 
