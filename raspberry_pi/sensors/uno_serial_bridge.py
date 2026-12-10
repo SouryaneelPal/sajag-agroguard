@@ -42,9 +42,9 @@ class UnoSerialBridge:
                                                    exclusive=True)
         except serial.SerialException as serial_error:
             raise SensorNotFoundError(
-                f"Arduino Uno not found on {serial_port}, or another program already has it open "
-                f"({serial_error}). Is the USB cable plugged in? Check with: ls /dev/serial/by-id/ and "
-                "ls /dev/ttyUSB*. Is the backend running with SAJAG_VALVE=uno?"
+                f"Arduino Uno not found on {serial_port}, or another program already has it open. "
+                "Is the USB cable plugged in? Check with: ls /dev/serial/by-id/ and ls /dev/ttyUSB*. "
+                "Only one program may use it: the backend (SAJAG_VALVE=uno) or data_logger.py."
             ) from serial_error
         time.sleep(self.UNO_RESET_WAIT_SECONDS)
         self.serial_connection.reset_input_buffer()  # throw away boot noise
