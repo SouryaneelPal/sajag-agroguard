@@ -824,8 +824,14 @@ function render() {
   const nav = ROLES[S.role].map(r => `<button class="${S.tab === r[0] ? 'on' : ''}" data-t="${r[0]}">${S.role === 'Farmer' ? t(r[1]) : r[1]}</button>`).join('');
   const ph = $('#ph');
   ph.classList.toggle('desktop-wide', S.role !== 'Farmer');
+  // The message (block, error or confirmation) goes FIRST in the scrolling area, so it is
+  // always visible without scrolling. The area is rebuilt on every render, so it starts
+  // at the top. role=alert / role=status makes screen readers read it out.
+  const messageCard = S.toast
+    ? `<div class="card" role="${S.toastIsError ? 'alert' : 'status'}" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>`
+    : '';
   ph.innerHTML = chips()
-    + `<div class="scr">${view()}${S.toast ? `<div class="card" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>` : ''}</div>`
+    + `<div class="scr">${messageCard}${view()}</div>`
     + `<div class="tabs">${nav}</div>`
     + sheet();
 
@@ -1020,9 +1026,22 @@ async function handleAction(d) {
         }
       }
     } else if (a === 'stop') {
-      S.dose.st = 'stopped';
-      log('farmer', 'Stopped valve (manual override)');
-      S.toast = 'Valve closed. Logged.';
+      if (S.apiLive) {
+        // Live mode: only say "Valve closed" once the Pi has confirmed the stop.
+        try {
+          const stopResponse = await api(`/api/dose/${S.dose.id}/stop`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
+          S.dose.st = 'stopped';
+          S.toast = `Valve closed (confirmed by the Pi: dose ${stopResponse.dose_id} stopped and logged). `
+            + 'No real valve is connected yet, so nothing physical moved.';
+        } catch (error) {
+          showBackendError('Stopping the valve', error);
+        }
+        await refreshLiveAuditAndQueue();
+      } else {
+        S.dose.st = 'stopped';
+        log('farmer', 'Stopped valve (manual override, demo)');
+        S.toast = 'Valve closed (demo, backend not connected).';
+      }
     } else if (a === 'kvk' || a === 'r2') {
       S.sms.push({ f: 1, t: '2' }, { f: 0, t: 'Sent to KVK for a check.' });
       log('farmer', 'Asked for KVK check, Zone 7');
