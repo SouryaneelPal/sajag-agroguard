@@ -1,4 +1,4 @@
-"""Parallel requests against the FastAPI app (no hardware needed)."""
+"""Stop endpoint and parallel requests against the FastAPI app (no hardware needed)."""
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,6 +10,39 @@ from app.main import create_app
 
 def make_client(tmp_path, file_name="api.db", **client_options):
     return TestClient(create_app(str(tmp_path / file_name)), **client_options)
+
+
+def test_stopping_an_approved_dose_marks_it_stopped_and_audits_it(tmp_path):
+    client = make_client(tmp_path)
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()["status"] == "approved"
+
+    stop_response = client.post(f"/api/dose/{dose_id}/stop", json={"who": "farmer"})
+
+    assert stop_response.status_code == 200
+    stop_result = stop_response.json()
+    assert stop_result["status"] == "stopped" and stop_result["previous_status"] == "approved"
+    assert client.get("/api/state").json()["latest_dose"]["status"] == "stopped"
+    audit_actions = [row["action"] for row in client.get("/api/audit").json()]
+    assert any(action.startswith(f"Stopped dose {dose_id}") for action in audit_actions)
+    assert client.get("/api/audit/verify").json()["chain_ok"]
+
+
+def test_a_stopped_dose_can_never_be_approved_again(tmp_path):
+    client = make_client(tmp_path)
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+    client.post(f"/api/dose/{dose_id}/stop", json={"who": "farmer"})
+
+    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).status_code == 409
+    sms_response = client.post("/api/sms/reply", json={"sender": "+910000000001", "text": "1", "dose_id": dose_id})
+    assert sms_response.status_code == 409
+
+
+def test_stopping_an_unknown_dose_gives_404(tmp_path):
+    client = make_client(tmp_path)
+    response = client.post("/api/dose/999/stop", json={"who": "farmer"})
+    assert response.status_code == 404
+    assert response.json()["detail"] == "dose not found"
 
 
 def test_many_parallel_requests_never_fail(tmp_path):
@@ -37,3 +70,4 @@ def test_many_parallel_requests_never_fail(tmp_path):
     assert client.get("/api/audit/verify").json()["chain_ok"]
     proposed_count = database_connection.execute("SELECT COUNT(*) FROM doses").fetchone()[0]
     assert proposed_count == 100                       # every write landed exactly once
+

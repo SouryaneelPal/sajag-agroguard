@@ -109,6 +109,8 @@ class CapIn(BaseModel):
 class AdjustIn(BaseModel):
     amount: float
     who: str = "kvk"
+class StopIn(BaseModel):
+    who: str = "farmer"
 
 
 def cap_maximum_from_environment(variable_name, default_value):
@@ -159,6 +161,9 @@ def create_app(db_path=None):
     #   7. GET /api/readings/latest shows the latest real sensor readings to anyone on the
     #      network. GPS is left out (SENSORS_HIDDEN_UNTIL_LOGIN) because it gives the field's
     #      exact position; the other sensors are still visible to everyone.
+    #   8. POST /api/dose/{dose_id}/stop: anyone on the network can stop a dose (stopping is
+    #      the safe direction, but it could still cancel a farmer's irrigation), and its
+    #      "who" is caller-supplied, so the audit log can name someone who never acted.
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
@@ -300,6 +305,27 @@ def create_app(db_path=None):
     @app.post("/api/dose/{dose_id}/approve")
     @one_request_at_a_time
     def approve_ep(dose_id: int, approval: Approve): return approve(dose_id, approval.who)
+
+    @app.post("/api/dose/{dose_id}/stop")
+    @one_request_at_a_time
+    def stop_dose(dose_id: int, stop_request: StopIn):
+        """Mark a dose stopped, from any status, and audit it. Stopping must always be
+        possible, so it is never refused for a dose that exists; a stopped dose can never
+        be approved afterwards (approve() only accepts "proposed")."""
+        dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+        if not dose_row:
+            raise HTTPException(404, "dose not found")
+        previous_status, zone, amount, unit = dose_row
+        # TODO(valve): when a UnoValveController (sensors/uno_valve_control.py) is
+        # configured, send the real STOP here BEFORE marking the dose stopped, and return
+        # the Uno's reply. If the Uno does not answer, still mark it stopped but report the
+        # error, so the farmer knows to close the valve by hand. No valve is connected yet,
+        # so nothing is sent to any hardware today.
+        conn.execute("UPDATE doses SET status='stopped' WHERE id=?", (dose_id,))
+        conn.commit()
+        audited(stop_request.who, f"Stopped dose {dose_id}: {amount:.0f} {unit}, zone {zone} (was {previous_status})")
+        return {"dose_id": dose_id, "status": "stopped", "previous_status": previous_status,
+                "valve_command": "not sent: no valve is connected yet"}
 
     @app.post("/api/kvk/cap")
     @one_request_at_a_time
