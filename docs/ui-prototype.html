@@ -471,6 +471,15 @@ function showBackendError(actionDescription, error) {
   S.toastIsError = true;
 }
 
+// Turn the Pi's own flush result into words, e.g. "1 SMS sent, 3 items synced to the cloud".
+function describePiFlush(flushResult) {
+  const smsSent = flushResult.sms_sent || 0;
+  const itemsSynced = flushResult.sent || 0;
+  const stillWaiting = flushResult.still_waiting || 0;
+  return `${smsSent} SMS sent, ${itemsSynced} item${itemsSynced === 1 ? '' : 's'} synced to the cloud`
+    + (stillWaiting ? `, ${stillWaiting} still waiting` : '') + ' (counts from the Pi)';
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(API_BASE + path, {
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
@@ -927,22 +936,33 @@ async function handleAction(d) {
   } else if (d.off) {
     const goingOffline = d.off === '1';
     let signalAccepted = true;
+    let signalResponse = null;
     if (S.apiLive) {
       try {
-        await api('/api/signal', { method: 'POST', body: JSON.stringify({ online: !goingOffline }) });
+        signalResponse = await api('/api/signal', { method: 'POST', body: JSON.stringify({ online: !goingOffline }) });
       } catch (error) {
         signalAccepted = false;
         showBackendError('Changing the signal state', error);
       }
     }
     if (signalAccepted) S.off = goingOffline;
-    if (signalAccepted && !goingOffline && (S.pend || S.outbox.length)) {
+    if (signalAccepted && !goingOffline && signalResponse) {
+      // Live mode: report exactly what the Pi says it sent when the signal came back.
+      const smsSent = signalResponse.sms_sent || 0;
+      if (smsSent || signalResponse.sent || S.outbox.length) {
+        S.outbox = [];
+        S.pend = signalResponse.still_waiting || 0;
+        if (smsSent) S.sms.push({ f: 0, t: `Signal is back: ${smsSent} queued SMS sent by the Pi.` });
+        S.toast = `Signal is back: ${describePiFlush(signalResponse)}.`;
+      }
+    } else if (signalAccepted && !goingOffline && (S.pend || S.outbox.length)) {
+      // Standalone demo: there is no Pi to ask, so the browser's own count is used.
       const flushedCount = Math.max(S.pend, S.outbox.length);
       S.outbox = [];
       S.pend = 0;
-      S.sms.push({ f: 0, t: `Delivered ${flushedCount} queued message(s) after signal returned.` });
-      log('system', `Flushed ${flushedCount} queued SMS & cloud sync items after signal returned`);
-      S.toast = 'Signal is back. Queued SMS and cloud sync items were sent.';
+      S.sms.push({ f: 0, t: `Delivered ${flushedCount} queued message(s) after signal returned (demo).` });
+      log('system', `Flushed ${flushedCount} queued items after signal returned (demo)`);
+      S.toast = `Signal is back (demo, backend not connected): ${flushedCount} queued item(s) marked as sent.`;
     }
     await refreshLiveAuditAndQueue();
   } else if (d.z) {
@@ -1187,9 +1207,10 @@ async function handleAction(d) {
       S.toast = `Saved observation #${S.pots[code].length} for ${code} in this browser only (demo, not saved on the Pi).`;
     } else if (a === 'flush_now') {
       let flushSucceeded = true;
+      let flushResponse = null;
       if (S.apiLive) {
         try {
-          const flushResponse = await api('/sync/flush', { method: 'POST' });
+          flushResponse = await api('/sync/flush', { method: 'POST' });
           if (flushResponse.online === false) {
             flushSucceeded = false;
             showBackendError('Flushing the queue', new Error(flushResponse.note || 'no signal'));
@@ -1198,14 +1219,14 @@ async function handleAction(d) {
           flushSucceeded = false;
           showBackendError('Flushing the queue', error);
         }
-        await refreshLiveAuditAndQueue();
       }
       if (flushSucceeded) {
         S.outbox = [];
         S.pend = 0;
-        log('system', 'Manual queue flush completed');
-        S.toast = 'Outbox and cloud sync queue flushed.';
+        log('system', 'Manual queue flush completed (demo)');
+        S.toast = flushResponse ? `Queue flushed: ${describePiFlush(flushResponse)}.` : 'Outbox and cloud sync queue flushed (demo, backend not connected).';
       }
+      if (S.apiLive) await refreshLiveAuditAndQueue();
     } else if (a === 'run_icar') {
       if (S.apiLive) {
         S.soilLive = await api('/api/soil/icar-score', {
