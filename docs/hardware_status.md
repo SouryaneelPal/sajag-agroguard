@@ -14,7 +14,7 @@ and recorded the result.
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
-| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below); not tested through the Pi yet |
+| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -117,8 +117,10 @@ Safety limits, built into the Uno so they still hold if the Pi software has a bu
 - **Do not put a real valve on pin 13.** The Uno's bootloader blinks pin 13 for a moment
   after every reset, which would briefly open a real valve. Move it to another pin first.
 
-The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). It is **not**
-connected to farmer approval yet.
+The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). The backend uses it
+through `app/valve.py` when started with `SAJAG_VALVE=uno`: approving a dose sends `DOSE`,
+a background thread sends `HEARTBEAT` every 3 s, and Stop sends `STOP`. It was tested
+with the real Uno through the Pi on 10 Dec 2026 (next section).
 
 Test set-up: Uno on the Mac's USB (`/dev/cu.usbserial-10`), sketch uploaded with
 `arduino-cli`, driven by `UnoValveController`. The whole test was run three times.
@@ -142,7 +144,88 @@ Times are measured on the Mac from sending the command; `open_ms` is the Uno's o
   it read `closed` throughout. In normal use the driver throws away the first 2 s anyway.
 - The times in the table come from the Uno's replies and events. The LED itself
   was not timed.
-- Still to do: repeat this test with the Uno plugged into the Pi.
+- The Uno-on-the-Pi test is the next section.
+
+## Approve drives the valve, through the Pi (10 Dec 2026)
+
+Set-up: Uno (CH340 clone, `water_sensor_bridge` sketch) plugged into the Pi by USB
+(`/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0`). Backend on the Pi, branch
+`approve-drives-valve`, started with `SAJAG_VALVE=uno SAJAG_DEMO_MODE=1` and a throw-away
+database in `/tmp`. Every step was driven with HTTP requests on the Pi (not the UI), polling
+`GET /api/valve/state` every 0.5 s. The backend checks the Uno once a second, so a "closed"
+time measured by the Pi can be up to about 1.5 s late. LED times are from a stopwatch.
+`vcgencmd get_throttled` was `0x0` (no under-voltage) before and after.
+
+| Test | Expected | Measured by the Pi | LED (stopwatch) | Result |
+|---|---|---|---|---|
+| A. Approve, 10 s demo run | LED on within ~1 s, off after ~10 s; `completed`, `dose complete` | Uno replied `accepted` to `DOSE 10` 0.02 s after approve; heartbeats at 3.6, 6.6, 9.6 s (3); closed seen at 10.65 s, reason `dose complete`; status `completed`; audited | On instantly, off after about 10.06 s | Pass |
+| B. Stop mid-dose (60 s run) | LED off at once; `stopped`, audited | `DOSE 60` accepted; 1 heartbeat; `STOP` sent at 5.07 s, Uno replied `closed` (`stop command`) at once; status `stopped`, `valve_closed_confirmed: true`; audited | On instantly, off after about 5.1 s | Pass |
+| C. Pi crash: `kill -9` of the backend ~10 s into a 60 s run | LED goes off by itself within ~10 s of the kill, long before 60 s | Backend killed at 10.19 s; heartbeats about every 3 s, the last one due at about 10.1 s. After a restart the dose showed `aborted (backend restarted)`, audited, chain OK | Stayed on after the kill, off about 20 s after it came on (about 10 s after the kill) | Pass |
+| D. Freeze (`kill -STOP`) | only needed if C closed the valve at the moment of the kill | Not run: in C the LED stayed on after the kill, so closing the port did not reset the Uno | — | Not needed |
+| E. One port owner | backend saves water readings; `data_logger.py` skips the Uno | `/api/readings/latest` showed `water_sensor` (`raw_value` 0, dry); 65 readings saved, one every 5 s; `SAJAG_VALVE=uno python data_logger.py --once --no-database` printed `[skip] Arduino Uno: SAJAG_VALVE=uno, so the backend owns its serial port…` | — | Pass |
+
+- In test C the LED went off 10 s after the **last heartbeat** (about 10.1 s), not at the
+  kill (10.19 s). This is the Uno's own safety cut-off working with no help from the Pi.
+- Stopping the backend with Ctrl+C (`kill -INT`) shut it down cleanly. No dose was running
+  at that moment, so the "STOP first on shut-down" step was not seen on hardware (it is
+  covered by a unit test).
+- Not tested yet: a real valve or pump (the LED on pin 13 still stands in).
+
+## UI driving the real Uno, through the Pi (10 Dec 2026)
+
+Set-up: same Uno and Pi, backend started with `SAJAG_VALVE=uno SAJAG_DEMO_MODE=1
+SAJAG_DEMO_VALVE_SECONDS=15` and a throw-away database in `/tmp`, bound to 127.0.0.1:8000.
+The UI ran in Chrome on the Mac through an SSH tunnel (Mac port 8001 → Pi port 8000).
+Every step was clicked by hand; the Pi's valve state and audit log were checked over SSH
+after each step. Audit times are whole seconds. `vcgencmd get_throttled` was `0x0`.
+
+| Step | What was clicked | LED (stopwatch) | Screen | Pi record | Result |
+|---|---|---|---|---|---|
+| a. Approve, 15 s run | Reset demo → Approve → Approve in the sheet | On at once, off after about 13.5 s (probably a late stopwatch start: the Uno was told 15 s and has timed itself exactly in every earlier test) | Countdown, then "Valve closed: dose complete (reported by the Uno)", "Dose complete", card "Last closed: dose complete" | Opened 19:59:21, completed 19:59:36 (15 s), 4 heartbeats, status `completed`, audited | Pass |
+| b. Stop mid-dose | Reset demo → Approve → "Stop valve now" after about 5 s | On at once, off at once when Stop was clicked (5.74 s) | "Valve closed (confirmed by the …). Dose 3 stopped and logged.", card shows closed | Opened 20:02:10, stopped 20:02:15, Uno confirmed `closed`, status `stopped`, audited | Pass |
+| c. KVK cap below the dose | KVK → Caps → water 350 → 300 L; Farmer → Doses → Reply 1 | Stayed off | Approve greyed out "Blocked by KVK cap"; red box "Blocked by the Pi…"; red blocked SMS; card Closed | `Set water cap to 300 L`, then `BLOCKED dose 4: 350 L exceeds KVK cap 300 L` (HTTP 409); no DOSE sent | Pass |
+| d. Second approve while running | Reset demo → Approve → Doses → Reply 1 while running; a helper script on the Pi also tried to approve a real second dose 2 s in | On once, no flicker, off after about 15.1 s | Red box "SMS Reply 1 failed: dose is already running" (replaced by "Valve closed" a few seconds later); no refusal SMS under the "1" | Second dose: HTTP 409 "dose 5 is still running on the valve", audited. Reply 1: HTTP 409 but **not audited**. Valve kept running dose 5 to `dose complete` | Pi and LED pass; screen and audit problems (fixed below) |
+| e. Screen check | Looked over every screen | — | Problems listed below | Audit chain verified (27 entries) | Problems found (fixed below) |
+
+Problems found in steps d and e, fixed the same evening on the `approve-drives-valve`
+branch (commits after this test):
+
+- A red box could be replaced by a later green message. Now red boxes stay until the next
+  click; the green message is shown under it.
+- A refused SMS "1" got no answer. The Pi now sends "Sajag: not approved. <reason>", and
+  the UI's phone shows it.
+- "Dose is already running" refusals were not audited. They are now
+  (`REFUSED approval of dose N: it is already running`).
+- The yellow "Mock hardware" chip next to "Valve: Arduino Uno" looked like it was about the
+  valve. It is now "Sensors: demo switches".
+- After a dose finished, Home said "All good" while other zones were still dry. It now says
+  "Dose complete" (and "Watering now" while the valve is open).
+- "confirmed by the uno valve" now reads "confirmed by the Uno".
+- "Sent 1 queued SMS after signal returned" appeared after every approval with no signal
+  loss. The audit now says "Sent approval SMS" (or refusal / valve-failure SMS), and only
+  says "after signal returned" when the signal really came back.
+- The left-panel note on Doses said "300 L water (82 min)"; it now shows the real dose.
+- "Stop valve now" on Doses is greyed out while the valve is closed.
+- The second line on Home ("The valve will run about 95 minutes") was pale on pink in dark
+  mode; it now keeps a dark colour.
+
+These fixes were checked with unit tests and a headless browser against the mock valve
+(also in dark mode). The backend fixes were then re-checked on the real Uno (next section).
+
+## Re-check of the 10 Dec fixes on real hardware
+
+Same Pi and Uno, latest `approve-drives-valve` pulled on the Pi. Backend started with
+`SAJAG_VALVE=uno SAJAG_DEMO_MODE=1 SAJAG_DEMO_VALVE_SECONDS=10` and a throw-away database
+in `/tmp`. Driven with HTTP requests on the Pi (no UI). LED times are from a stopwatch.
+
+| Test | What the Pi measured | LED (stopwatch) | Result |
+|---|---|---|---|
+| 1. Approve, 10 s run | The Uno accepted `DOSE 10` in 0.02 s, 3 heartbeats, closed at 10.65 s with `dose complete`; the audit says "Sent approval SMS" | On at once, off at 10.25 s | Pass |
+| 2. SMS "1" plus a second dose while a dose runs | Both refused with HTTP 409. The SMS "1" was audited as `REFUSED approval of dose 2: it is already running`, and a "not approved" SMS is in the outbox, marked `SENT`. The second dose was `BLOCKED` (dose 3). Only one "Valve opened" entry; closed at 10.66 s; audit chain OK | On once, no flicker, off at 10.15 s | Pass |
+
+The UI-only fixes (red box stays until clicked, the "Sensors: demo switches" chip name,
+greyed-out Stop button) were checked in the headless browser only, not by eye on the real
+Uno yet.
 
 ## To buy
 

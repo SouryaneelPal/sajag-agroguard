@@ -12,16 +12,18 @@ def make_client(tmp_path, file_name="api.db", **client_options):
     return TestClient(create_app(str(tmp_path / file_name)), **client_options)
 
 
-def test_stopping_an_approved_dose_marks_it_stopped_and_audits_it(tmp_path):
-    client = make_client(tmp_path)
+def test_stopping_a_running_dose_marks_it_stopped_and_audits_it(tmp_path):
+    client = make_client(tmp_path)                     # default valve driver: mock
     dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
-    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()["status"] == "approved"
+    assert client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()["status"] == "running"
 
     stop_response = client.post(f"/api/dose/{dose_id}/stop", json={"who": "farmer"})
 
     assert stop_response.status_code == 200
     stop_result = stop_response.json()
-    assert stop_result["status"] == "stopped" and stop_result["previous_status"] == "approved"
+    assert stop_result["status"] == "stopped" and stop_result["previous_status"] == "running"
+    assert stop_result["valve_closed_confirmed"] is True
+    assert client.get("/api/valve/state").json()["valve"] == "closed"
     assert client.get("/api/state").json()["latest_dose"]["status"] == "stopped"
     audit_actions = [row["action"] for row in client.get("/api/audit").json()]
     assert any(action.startswith(f"Stopped dose {dose_id}") for action in audit_actions)

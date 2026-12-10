@@ -10,6 +10,10 @@ so the web app can show it at GET /api/readings/latest. The database file is the
 one the web app uses: SAJAG_DB_PATH if set, otherwise raspberry_pi/data/sajag.db.
 Only sensors that really gave values that cycle get a database row, marked simulated = 0.
 
+When SAJAG_VALVE=uno is set, the backend (app/main.py) owns the Uno's serial port to run
+the valve, and saves the Uno's water readings itself. The logger then skips the Uno, so
+two programs never open the same port. Set SAJAG_VALVE the same way for both programs.
+
 Sensors used (see docs/wiring.md for full wiring):
     HW-290 (MPU-6050, BMP180, HMC5883L) on I2C bus 1
     NEO-6M GPS on /dev/serial0
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -97,6 +102,11 @@ DATABASE_SENSOR_FIELDS = {
 }
 
 
+def backend_owns_the_uno() -> bool:
+    """True when SAJAG_VALVE=uno: the backend drives the valve through the Uno's port."""
+    return os.getenv("SAJAG_VALVE", "").strip().lower() == "uno"
+
+
 def connect_sensors(config: dict) -> dict:
     """Try to connect every sensor we own. Returns only the ones that answered."""
     connected_sensors: dict = {}
@@ -132,13 +142,17 @@ def connect_sensors(config: dict) -> dict:
         print(f"  [skip]    HC-SR04: {error}")
 
     uno_config = config["uno_serial_bridge"]
-    try:
-        connected_sensors["uno"] = UnoSerialBridge(
-            uno_config["serial_port"], uno_config["baud_rate"], uno_config["read_timeout_seconds"]
-        )
-        print("  [ok]      Arduino Uno")
-    except SensorNotFoundError as error:
-        print(f"  [skip]    Arduino Uno: {error}")
+    if backend_owns_the_uno():
+        print("  [skip]    Arduino Uno: SAJAG_VALVE=uno, so the backend owns its serial port and saves its "
+              "water readings itself (two programs must never open the same port)")
+    else:
+        try:
+            connected_sensors["uno"] = UnoSerialBridge(
+                uno_config["serial_port"], uno_config["baud_rate"], uno_config["read_timeout_seconds"]
+            )
+            print("  [ok]      Arduino Uno")
+        except SensorNotFoundError as error:
+            print(f"  [skip]    Arduino Uno: {error}")
 
     return connected_sensors
 

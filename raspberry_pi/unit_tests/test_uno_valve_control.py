@@ -124,6 +124,19 @@ def test_event_arriving_while_waiting_for_a_reply_is_kept(monkeypatch: pytest.Mo
     assert [event["reason"] for event in valve_controller.valve_events] == ["dose complete"]
 
 
+def test_water_readings_passed_over_are_kept_for_the_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One reading arrives while waiting for the DOSE reply, one while checking for events.
+    valve_controller, fake_port = make_valve_controller(monkeypatch, {"DOSE 60": [WATER_LINE, DOSE_ACCEPTED_LINE]})
+    valve_controller.start_dose(60)
+    fake_port.lines_still_to_send.append(WATER_LINE)
+    valve_controller.check_for_valve_events()
+
+    sensor_messages = valve_controller.take_sensor_messages()
+
+    assert [message["sensor"] for message in sensor_messages] == ["water", "water"]
+    assert valve_controller.take_sensor_messages() == []  # each reading is handed over once
+
+
 def test_unknown_command_reply_is_returned(monkeypatch: pytest.MonkeyPatch) -> None:
     # e.g. an older sketch that only knows readings would answer nothing; a confused one says UNKNOWN.
     valve_controller, _ = make_valve_controller(monkeypatch, {"STOP": [UNKNOWN_COMMAND_LINE]})

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import data_logger
+from sensors.common import SensorNotFoundError, load_config
 from sensors.gps_neo6m import GPSFix
 from sensors.hw290_motion import CompassReading, MotionReading, PressureReading
 
@@ -120,3 +121,30 @@ def test_logger_writes_a_csv_file(monkeypatch: pytest.MonkeyPatch, tmp_path) -> 
     header_line, data_line = csv_files[0].read_text().splitlines()
     assert header_line.split(",") == data_logger.CSV_COLUMNS
     assert data_line.split(",")[data_logger.CSV_COLUMNS.index("ultrasonic_distance_centimetres")] == "12.0"
+
+
+# ---------------- the backend owns the Uno when SAJAG_VALVE=uno
+def connect_with_only_the_uno_possible(monkeypatch):
+    def sensor_not_connected(*arguments, **keyword_arguments):
+        raise SensorNotFoundError("not connected in this test")
+    for sensor_class_name in ("HW290Module", "GPSNeo6M", "UltrasonicHCSR04"):
+        monkeypatch.setattr(data_logger, sensor_class_name, sensor_not_connected)
+    uno_opened = []
+    monkeypatch.setattr(data_logger, "UnoSerialBridge",
+                        lambda *arguments, **keyword_arguments: uno_opened.append(arguments) or object())
+    return data_logger.connect_sensors(load_config()), uno_opened
+
+
+def test_data_logger_skips_the_uno_when_the_backend_owns_it(monkeypatch, capsys):
+    monkeypatch.setenv("SAJAG_VALVE", "uno")
+
+    connected_sensors, uno_opened = connect_with_only_the_uno_possible(monkeypatch)
+
+    assert "uno" not in connected_sensors and uno_opened == []
+    assert "SAJAG_VALVE=uno, so the backend owns its serial port" in capsys.readouterr().out
+
+
+def test_data_logger_still_reads_the_uno_otherwise(monkeypatch):
+    connected_sensors, uno_opened = connect_with_only_the_uno_possible(monkeypatch)
+    assert "uno" in connected_sensors and len(uno_opened) == 1
+

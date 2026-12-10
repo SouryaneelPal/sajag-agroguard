@@ -151,6 +151,10 @@ h3 { font-size: 14px; margin: 0 0 6px; }
 .hero.wa .st { color: #B8720A; }
 .hero.ba .st { color: #B3261E; }
 .ln { font-size: 16.5px; margin: 6px 0; }
+/* The hero backgrounds stay light in dark mode too, so their text keeps fixed dark colours
+   (the theme's grey turns light in dark mode and was unreadable on the pink box). */
+.hero .ln { color: #17240F; }
+.hero .ln.mut { color: #3F4A38; }
 .card {
   background: #fff;
   border: 1.5px solid #E3DCCB;
@@ -354,7 +358,8 @@ const DEFAULT_ZONES = (() => {
 const NOTES = {
   home: 'Home shows ONE state and ONE action. If the dose exceeds the KVK cap, Approve is hard-blocked.',
   map: '24 zones from GET /api/field. Colour + word + number, never colour alone.',
-  doses: 'Shows both 300 L water (82 min) and 87 g urea doses against KVK caps. Stop is always one tap away.',
+  // A function, so it shows the real dose (it said "300 L (82 min)" even for a 350 L dose).
+  doses: () => `Shows the ${S.dose.litres} L water (${S.dose.mins} min) and ${S.dose.urea} g urea doses against KVK caps. Stop is one tap away while the valve is open.`,
   soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
   me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
   farms: 'FPO view: the one connected farm. Later one Raspberry Pi pod should serve 20–30 farms; approvals wait per farm.',
@@ -393,9 +398,14 @@ const DEFAULT_STATE = {
   saved: 'just now',
   toast: '',
   toastIsError: false,
+  // A green message that arrived while a red one was showing: shown UNDER the red box,
+  // so an error is never replaced before the farmer has seen it (cleared on any click).
+  extraNotice: '',
   fieldSimulated: false,
   apiLive: false,
-  chainOk: true
+  chainOk: true,
+  // Live valve state from GET /api/valve/state; null until the Pi has answered.
+  valve: null
 };
 
 function cloneDefault() {
@@ -463,6 +473,18 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[character]);
+}
+
+// For messages that arrive without a click (the valve poll). A red box stays until the
+// farmer clicks: a later green message goes under it, a later red one is added to it.
+function showMessage(text, isError) {
+  if (S.toast && S.toastIsError) {
+    if (isError) S.toast = `${S.toast}\n${text}`;
+    else S.extraNotice = text;
+    return;
+  }
+  S.toast = text;
+  S.toastIsError = isError;
 }
 
 // Show the backend's own message on screen instead of hiding the error.
@@ -552,6 +574,126 @@ function applyDoseFromPi(doseFromPi) {
   S.dose.st = doseFromPi.status;
 }
 
+// "95 s" or "81 min 50 s" for the valve countdown.
+function formatValveSeconds(totalSeconds) {
+  if (typeof totalSeconds !== 'number') return '?';
+  if (totalSeconds < 120) return `${totalSeconds} s`;
+  return `${Math.floor(totalSeconds / 60)} min ${totalSeconds % 60} s`;
+}
+
+// The same wording as the Pi: "demo: valve runs 10 s instead of 82 min" (only when it is shorter).
+function demoShorteningNote() {
+  const demoSeconds = S.valve && S.valve.demo_valve_seconds;
+  if (!S.apiLive || !demoSeconds || demoSeconds >= S.dose.mins * 60) return '';
+  return `demo: valve runs ${demoSeconds} s instead of ${S.dose.mins} min`;
+}
+
+// What the valve is doing right now, as the Pi reports it. Rebuilt every second while
+// polling, so it must stay small and never contain buttons.
+function valveCardInner() {
+  const valveState = S.valve;
+  if (!valveState) {
+    return `<h3>Valve</h3><div class="row"><span>Waiting for the Pi to report the valve…</span>${tag('in', 'Unknown')}</div>`;
+  }
+  const driverText = valveState.driver === 'uno'
+    ? 'Arduino Uno (its LED stands in for the valve)'
+    : 'Mock valve (no hardware connected)';
+  let cardHtml = `<h3>Valve</h3><div class="row"><span>Driver</span><b>${escapeHtml(driverText)}</b></div>`;
+  if (!valveState.available) {
+    return cardHtml + `<div class="row"><span>${escapeHtml(valveState.unavailable_reason || 'unknown reason')}</span>${tag('ba', 'Unavailable')}</div>`;
+  }
+  if (valveState.valve === 'open') {
+    const stopText = valveState.stop_requested ? ' (STOP sent, not confirmed yet)' : '';
+    cardHtml += `<div class="row"><span>Open for dose ${valveState.dose_id}${stopText}</span>${tag('ok', `Open: ${formatValveSeconds(valveState.seconds_left)} left`)}</div>`;
+    if (valveState.demo_note) {
+      cardHtml += `<div class="row"><span>${escapeHtml(valveState.demo_note)}</span>${tag('wa', 'Demo')}</div>`;
+    }
+  } else {
+    const closeText = valveState.last_close_reason
+      ? `Last closed: ${escapeHtml(valveState.last_close_reason)}${valveState.last_closed_dose_id ? ` (dose ${valveState.last_closed_dose_id})` : ''}`
+      : 'Not opened since the Pi started';
+    cardHtml += `<div class="row"><span>${closeText}</span>${tag('in', 'Closed')}</div>`;
+  }
+  if (valveState.last_error) {
+    cardHtml += `<div class="row"><span style="color:#B3261E">${escapeHtml(valveState.last_error)}</span>${tag('ba', 'Error')}</div>`;
+  }
+  return cardHtml;
+}
+
+function valveCard() {
+  return S.apiLive ? `<div class="card" id="valveLive" aria-live="polite">${valveCardInner()}</div>` : '';
+}
+
+async function refreshValveState() {
+  try {
+    S.valve = await api('/api/valve/state');
+  } catch (error) {
+    showBackendError('Reading the valve state', error);
+  }
+}
+
+// After an approve or stop the Pi has the final word on the dose status ("valve failed",
+// "stop not confirmed", ...), so read it back instead of guessing it here.
+async function reloadDoseAndValveFromPi() {
+  try {
+    const piState = await api('/api/state');
+    if (piState.latest_dose) applyDoseFromPi(piState.latest_dose);
+  } catch (error) {
+    if (!S.toast) showBackendError('Reloading the dose', error);
+  }
+  await refreshValveState();
+}
+
+// Asks the Pi every second while it is connected. Only the valve card is redrawn, unless
+// something changed (valve opened or closed, new error): then the whole screen is redrawn.
+let valvePollIsRunning = false;
+let valveContactLost = false;
+async function pollValveState() {
+  if (!S.apiLive || valvePollIsRunning) return;
+  valvePollIsRunning = true;
+  try {
+    const previousValveState = S.valve;
+    const freshValveState = await api('/api/valve/state');
+    S.valve = freshValveState;
+    if (valveContactLost) {
+      valveContactLost = false;
+      showMessage('Contact with the Pi is back.', false);
+    }
+    const openOrClosedChanged = !previousValveState
+      || previousValveState.valve !== freshValveState.valve
+      || previousValveState.dose_id !== freshValveState.dose_id;
+    const hasNewError = Boolean(freshValveState.last_error)
+      && (!previousValveState || previousValveState.last_error !== freshValveState.last_error);
+    if (openOrClosedChanged && previousValveState && previousValveState.valve === 'open' && freshValveState.valve === 'closed') {
+      const closeReason = freshValveState.last_close_reason || 'no reason given';
+      showMessage(`Valve closed: ${closeReason} (reported by the ${freshValveState.driver === 'uno' ? 'Uno' : 'mock valve'}).`,
+        closeReason !== 'dose complete' && closeReason !== 'stop command');
+    }
+    if (hasNewError) {
+      showMessage(`Valve: ${freshValveState.last_error}`, true);
+    }
+    if (openOrClosedChanged) {
+      await reloadDoseAndValveFromPi();
+      await refreshLiveAuditAndQueue();
+      save();
+      render();
+    } else if (hasNewError) {
+      render();
+    } else {
+      const valveCardElement = document.getElementById('valveLive');
+      if (valveCardElement) valveCardElement.innerHTML = valveCardInner();
+    }
+  } catch (error) {
+    if (!valveContactLost) {
+      valveContactLost = true;
+      showBackendError('Talking to the Pi', error);
+      render();
+    }
+  } finally {
+    valvePollIsRunning = false;
+  }
+}
+
 // Field, caps and dose from the Pi. If there is no dose yet, propose one for the driest
 // "Act now" zone, using that zone's own moisture (the Pi does the dose maths).
 async function loadLiveData() {
@@ -602,7 +744,14 @@ async function bootstrapBackend() {
     S.off = !health.online;
     await loadLiveData();
     await refreshLiveAuditAndQueue();
+    S.valve = null;                 // never show a valve state saved in this browser
+    await refreshValveState();
+    if (S.valve && !S.valve.available) {
+      S.toast = `Valve unavailable: ${S.valve.unavailable_reason}`;
+      S.toastIsError = true;
+    }
     render();
+    setInterval(pollValveState, 1000);
   } catch (e) {
     S.apiLive = false;
     render();
@@ -619,11 +768,19 @@ const ROLES = {
 function hardwareBadge() {
   const vals = [S.mock.sms, S.mock.sens, S.mock.crawl];
   const mockCount = vals.filter(Boolean).length;
-  if (mockCount === 3) return { cls: 'w', text: 'Mock hardware' };
+  if (mockCount === 3) return { cls: 'w', text: 'Sensors: demo switches' };
   // This prototype cannot detect real devices, so "Real" always falls back to mock.
   // The badge is therefore never green.
-  if (mockCount === 0) return { cls: 'w', text: 'Real selected: not found, using mock' };
-  return { cls: 'w', text: 'Mixed: Real not found, using mock' };
+  if (mockCount === 0) return { cls: 'w', text: 'Sensors: real selected, not found (demo)' };
+  return { cls: 'w', text: 'Sensors: mixed, real not found (demo)' };
+}
+
+// Which valve the Pi is driving. Separate from the "Sensors: demo switches" chip, which is about
+// this page's own demo switches, so a real Uno valve is never hidden behind "Mock".
+function valveChip() {
+  if (!S.apiLive || !S.valve) return '';
+  if (!S.valve.available) return `<span class="w">Valve unavailable</span>`;
+  return S.valve.driver === 'uno' ? `<span class="g">Valve: Arduino Uno</span>` : `<span class="w">Valve: mock</span>`;
 }
 
 function chips() {
@@ -635,12 +792,15 @@ function chips() {
     + `<span>Saved ${S.saved}</span>`
     + (pendingTotal ? `<span class="w">${pendingTotal} waiting to send</span>` : '')
     + `<span class="${hw.cls}">${hw.text}</span>`
+    + valveChip()
     + `<span>${S.role}</span>`
     + `</div>`;
 }
 
-function hero(k, l1, l2, btns) {
-  return `<div class="hero ${k}"><div class="st">${t(k)}</div><div class="ln">${l1}</div>`
+// title: optional heading instead of the colour's word ("All good" / "Keep watch" / "Act now"),
+// so a finished dose does not say "All good" while other zones still need water.
+function hero(k, l1, l2, btns, title) {
+  return `<div class="hero ${k}"><div class="st">${title || t(k)}</div><div class="ln">${l1}</div>`
     + (l2 ? `<div class="ln mut" style="font-size:14px">${l2}</div>` : '')
     + (btns || '') + `</div>`;
 }
@@ -660,6 +820,19 @@ function safety() {
     + `</div>`;
 }
 
+// One word for each dose status the Pi can report (see approve() and the valve in app/main.py).
+function doseStatusTag(doseStatus, blocked) {
+  if (doseStatus === 'running') return tag('ok', 'Valve open');
+  if (doseStatus === 'approved') return tag('ok', 'Approved');
+  if (doseStatus === 'completed') return tag('ok', 'Completed');
+  if (doseStatus === 'stopped') return tag('ba', 'Stopped');
+  if (doseStatus === 'valve failed') return tag('ba', 'Valve did not open');
+  if (doseStatus === 'stop not confirmed') return tag('ba', 'Stop not confirmed');
+  if (typeof doseStatus === 'string' && doseStatus.startsWith('aborted')) return tag('ba', 'Stopped early');
+  if (doseStatus === 'none') return tag('ok', 'No dose needed');
+  return blocked ? tag('ba', 'Cap blocked') : tag('wa', 'Needs you');
+}
+
 function farmer() {
   const tb = S.tab;
   const d = S.dose.st;
@@ -668,8 +841,29 @@ function farmer() {
   if (tb === 'home') {
     const done = d === 'approved';
     const stopped = d === 'stopped';
+    const stopButton = `<button class="btn d" data-a="stop">Stop valve now</button>`;
     let topCard = '';
-    if (done) {
+    if (d === 'running') {
+      topCard = hero('ok', `Valve open: zone ${S.dose.zone}, ${S.dose.litres} L approved.`,
+        'The Pi confirmed the valve opened. Time left is shown below.', stopButton, 'Watering now');
+    } else if (d === 'completed') {
+      topCard = hero('ok', `Zone ${S.dose.zone}: the valve run for the ${S.dose.litres} L dose has finished.`,
+        'The valve closed by itself at the end of its run, and the Pi logged it. Zones that still need water are listed below.',
+        '', 'Dose complete');
+    } else if (d === 'valve failed') {
+      topCard = hero('ba', 'The valve did NOT open.',
+        'Approved, but the valve refused or did not answer (see the message at the top and the audit log). No water was given.', '', 'Valve problem');
+    } else if (d === 'stop not confirmed') {
+      topCard = hero('ba', 'Stop NOT confirmed by the valve.',
+        'The Pi stopped sending heartbeats, so the Uno closes the valve by itself within 10 s. Check the valve by hand.', stopButton, 'Valve problem');
+    } else if (typeof d === 'string' && d.startsWith('aborted')) {
+      const abortExplanation = d.includes('heartbeat lost')
+        ? 'The Uno closed the valve because the Pi stopped sending heartbeats. The zone may still need water.'
+        : d.includes('restarted')
+          ? 'The Pi restarted during the dose; the Uno closes the valve when that happens.'
+          : 'The valve closed before the dose finished.';
+      topCard = hero('ba', `Watering stopped early: ${escapeHtml(d)}.`, abortExplanation, '', 'Stopped early');
+    } else if (done) {
       topCard = hero(
         'ok',
         `Approved (${S.dose.litres} L). Valve runs about ${S.dose.mins} minutes.`,
@@ -700,7 +894,7 @@ function farmer() {
     }
     const { actNowZoneNumbers, watchZoneCount } = fieldSummary();
     const otherDryZoneCount = actNowZoneNumbers.filter(zoneNumber => zoneNumber !== S.dose.zone).length;
-    return topCard + `<div class="card"><h3>Also today</h3>`
+    return topCard + valveCard() + `<div class="card"><h3>Also today</h3>`
       + (otherDryZoneCount ? `<div class="row"><span>${otherDryZoneCount} other zone${otherDryZoneCount === 1 ? '' : 's'} also dry (see Map)</span>${tag('ba')}</div>` : '')
       + `<div class="row"><span>${watchZoneCount} zone${watchZoneCount === 1 ? '' : 's'} to watch</span>${tag(watchZoneCount ? 'wa' : 'ok', watchZoneCount ? t('wa') : t('ok'))}</div>`
       + `<div class="row"><span>${t('ureaLine', S.dose.zone)}</span>${tag(S.dose.urea <= S.caps.urea ? 'ok' : 'ba', `${S.dose.urea}g / ${S.caps.urea}g`)}</div>`
@@ -723,10 +917,14 @@ function farmer() {
 
   if (tb === 'doses') {
     const uOk = S.dose.urea <= S.caps.urea;
-    return `<div class="card"><h3>Zone ${S.dose.zone}: water dose</h3>`
+    const demoNote = demoShorteningNote();
+    // Stop is only offered while the valve may be open; otherwise it is greyed out.
+    const valveCanBeStopped = d === 'running' || d === 'stop not confirmed' || (!S.apiLive && d === 'approved');
+    return valveCard() + `<div class="card"><h3>Zone ${S.dose.zone}: water dose</h3>`
       + `<div class="row"><span>Recommended amount</span><b>${S.dose.litres} L (${S.dose.mins} min)</b></div>`
       + `<div class="row"><span>KVK water limit</span><b>${S.caps.water} L</b></div>`
-      + `<div class="row"><span>Status</span>${d === 'approved' ? tag('ok', 'Approved') : d === 'stopped' ? tag('ba', 'Stopped') : blocked ? tag('ba', 'Cap blocked') : tag('wa', 'Needs you')}</div>`
+      + `<div class="row"><span>Status</span>${doseStatusTag(d, blocked)}</div>`
+      + (demoNote && d === 'proposed' ? `<div class="row"><span>${escapeHtml(demoNote)}</span>${tag('wa', 'Demo')}</div>` : '')
       + `</div>`
       + `<div class="card"><h3>Zone ${S.dose.zone}: urea top-dress</h3>`
       + `<div class="row"><span>Calculated dose (10 m²)</span><b>${S.dose.urea} g</b></div>`
@@ -741,7 +939,9 @@ function farmer() {
       + `<button data-a="r2">Reply 2</button>`
       + `<button data-a="rx">Reply from unknown number</button>`
       + `</div></div>`
-      + `<button class="btn d" data-a="stop">Stop valve now</button>`;
+      + (valveCanBeStopped
+        ? `<button class="btn d" data-a="stop">Stop valve now</button>`
+        : `<button class="btn d" data-a="stop" disabled>Stop valve now (valve is closed)</button>`);
   }
 
   if (tb === 'soil') {
@@ -872,6 +1072,7 @@ function sheet() {
     const blocked = isWaterBlocked();
     return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Approve this dose?</h3>`
       + `<p>Zone ${S.dose.zone}: about <b>${S.dose.litres} litres</b> of water (${S.dose.mins} min).</p>`
+      + (demoShorteningNote() ? `<p><b>${escapeHtml(demoShorteningNote())}</b> (demo mode on the Pi).</p>` : '')
       + safety()
       + `<button class="btn" data-a="go" ${blocked ? 'disabled' : ''}>${blocked ? 'Blocked by KVK cap' : t('ap')}</button>`
       + `<button class="btn o" data-a="x">${t('nn')}</button></div></div>`;
@@ -905,9 +1106,12 @@ function render() {
   // The message (block, error or confirmation) goes FIRST in the scrolling area, so it is
   // always visible without scrolling. The area is rebuilt on every render, so it starts
   // at the top. role=alert / role=status makes screen readers read it out.
-  const messageCard = S.toast
-    ? `<div class="card" role="${S.toastIsError ? 'alert' : 'status'}" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>`
-    : '';
+  const messageCard = (S.toast
+    ? `<div class="card" role="${S.toastIsError ? 'alert' : 'status'}" style="white-space:pre-line;${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>`
+    : '')
+    + (S.extraNotice
+      ? `<div class="card" role="status" style="background:#E2F4E5;border-color:#1B7F3B"><b>${escapeHtml(S.extraNotice)}</b></div>`
+      : '');
   ph.innerHTML = chips()
     + `<div class="scr">${messageCard}${view()}</div>`
     + `<div class="tabs">${nav}</div>`
@@ -916,7 +1120,7 @@ function render() {
   $('#ctl').innerHTML = `<h3>Role</h3><div class="r">${['Farmer', 'FPO', 'KVK'].map(r => `<button class="${S.role === r ? 'on' : ''}" data-role="${r}">${r}</button>`).join('')}</div>`
     + `<h3>Signal</h3><div class="r"><button class="${!S.off ? 'on' : ''}" data-off="0">Online</button><button class="${S.off ? 'on' : ''}" data-off="1">No signal</button></div>`
     + `<h3>Resilience</h3><div class="r"><button data-x="crash">Simulate crash and restart</button><button data-x="reset">Reset demo</button></div>`
-    + `<div class="note"><b>This screen:</b> ${NOTES[S.tab] || ''}</div>`
+    + `<div class="note"><b>This screen:</b> ${typeof NOTES[S.tab] === 'function' ? NOTES[S.tab]() : (NOTES[S.tab] || '')}</div>`
     + `<div class="note">Principles: one action per screen, 56 px touch targets, colour + icon + word, offline Hindi/Tamil fonts, and crash-safe persistence.</div>`;
 
   document.body.dataset.l = S.lang;
@@ -925,6 +1129,7 @@ function render() {
 async function handleAction(d) {
   S.toast = '';
   S.toastIsError = false;
+  S.extraNotice = '';
 
   if (d.t) {
     S.tab = d.t;
@@ -1013,6 +1218,7 @@ async function handleAction(d) {
     // browser, the same way the page starts after a real crash.
     const recoveredState = loadSavedState();
     S = recoveredState || cloneDefault();
+    S.valve = null;                 // the next poll asks the Pi; a saved valve state could be stale
     S.toast = recoveredState
       ? 'App restarted. Everything was reloaded from the copy saved in this browser.'
       : 'App restarted. No saved copy was found in this browser, so it started fresh.';
@@ -1047,7 +1253,10 @@ async function handleAction(d) {
     initSmsIfEmpty();
     log('system', 'Pod started, mock sensors on');
     if (!wasApiLive) log('system', 'Zone 7 flagged Act now (demo field, backend not connected)');
-    if (wasApiLive) await refreshLiveAuditAndQueue();
+    if (wasApiLive) {
+      await refreshLiveAuditAndQueue();
+      await refreshValveState();
+    }
     S.toast = 'Demo reset cleanly.';
   } else if (d.a) {
     const a = d.a;
@@ -1093,9 +1302,19 @@ async function handleAction(d) {
             : await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
         } catch (error) {
           showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', error);
+          if (viaSms) {
+            // The farmer typed "1": show the Pi's SMS answer under it (same text the Pi sends).
+            S.sms.push({ f: 0, b: true, t: error.status === 502
+              ? `Sajag: approved ${S.dose.litres} L for zone ${S.dose.zone}, but the valve did NOT open. Check the pod.`
+              : `Sajag: not approved. ${error.message}` });
+          }
+          await reloadDoseAndValveFromPi();       // e.g. "valve failed": the Pi decides the status
         }
-        if (approvalResponse && approvalResponse.status === 'approved') {
-          S.dose.st = 'approved';
+        if (approvalResponse && approvalResponse.status === 'running') {
+          S.dose.st = 'running';
+          const valveInfo = approvalResponse.valve || {};
+          const valveText = `Valve open (confirmed by the ${valveInfo.driver === 'uno' ? 'Uno' : 'mock valve, no hardware'}) for ${formatValveSeconds(valveInfo.seconds)}`
+            + (valveInfo.demo_note ? ` (${valveInfo.demo_note})` : '') + '.';
           if (!viaSms) S.sms.push({ f: 1, t: '1' });
           const smsQueued = String(approvalResponse.sms || '').startsWith('PENDING');
           if (smsQueued) {
@@ -1103,11 +1322,12 @@ async function handleAction(d) {
             S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone ${S.dose.zone})` });
             S.pend = S.outbox.length;
             S.sms.push({ f: 0, t: t('smsPend') });
-            S.toast = 'Approved by the Pi. Offline: SMS queued in outbox.';
+            S.toast = `Approved by the Pi. ${valveText} Offline: SMS queued in outbox.`;
           } else {
-            S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
-            S.toast = `Approved ${S.dose.litres} L (confirmed by the Pi).`;
+            S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) + (valveInfo.demo_note ? ` (${valveInfo.demo_note})` : '') });
+            S.toast = `Approved ${S.dose.litres} L. ${valveText}`;
           }
+          await refreshValveState();
         } else if (approvalResponse) {
           showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', new Error(`the Pi answered "${approvalResponse.result || 'not approved'}"`));
         }
@@ -1131,14 +1351,17 @@ async function handleAction(d) {
     } else if (a === 'stop') {
       if (S.apiLive) {
         // Live mode: only say "Valve closed" once the Pi has confirmed the stop.
+        // A 502 means STOP was sent but the valve did not confirm: the red box says so.
         try {
           const stopResponse = await api(`/api/dose/${S.dose.id}/stop`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
           S.dose.st = 'stopped';
-          S.toast = `Valve closed (confirmed by the Pi: dose ${stopResponse.dose_id} stopped and logged). `
-            + 'No real valve is connected yet, so nothing physical moved.';
+          S.toast = stopResponse.valve_closed_confirmed
+            ? `Valve ${stopResponse.valve_command}. Dose ${stopResponse.dose_id} stopped and logged.`
+            : `Dose ${stopResponse.dose_id} stopped and logged (it was not running on the valve, so no STOP was needed).`;
         } catch (error) {
           showBackendError('Stopping the valve', error);
         }
+        await reloadDoseAndValveFromPi();
         await refreshLiveAuditAndQueue();
       } else {
         S.dose.st = 'stopped';

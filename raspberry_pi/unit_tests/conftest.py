@@ -21,3 +21,11 @@ def keep_test_databases_out_of_the_repo(monkeypatch: pytest.MonkeyPatch, tmp_pat
     """Anything that opens the default database (data_logger.main(), create_app() with no
     path) gets a throw-away file in tmp_path, never raspberry_pi/data/sajag.db."""
     monkeypatch.setenv("SAJAG_DB_PATH", str(tmp_path / "test_default.db"))
+
+
+@pytest.fixture(autouse=True)
+def valve_and_demo_settings_come_only_from_the_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A SAJAG_VALVE=uno or SAJAG_DEMO_MODE=1 left set in your terminal must not change the
+    tests: every test starts with the mock valve and demo mode off, and sets what it needs."""
+    for variable_name in ("SAJAG_VALVE", "SAJAG_DEMO_MODE", "SAJAG_DEMO_VALVE_SECONDS"):
+        monkeypatch.delenv(variable_name, raising=False)
