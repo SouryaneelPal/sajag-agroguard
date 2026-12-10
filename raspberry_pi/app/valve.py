@@ -39,6 +39,10 @@ BACKGROUND_LOOP_SECONDS = 1.0
 # already have closed the valve, so we stop calling the dose "running".
 NO_REPLY_GIVE_UP_SECONDS = HEARTBEAT_TIMEOUT_SECONDS + 5
 DEFAULT_DEMO_VALVE_SECONDS = 10
+# The background loop counts as frozen if it has not finished a pass for this long. A pass
+# normally takes well under a second; with the Uno not answering it can wait for a few
+# 2-second reply timeouts, so 15 s leaves plenty of room before calling it frozen.
+MAXIMUM_LOOP_SILENCE_SECONDS = 15.0
 VALVE_DRIVER_NAMES = ("mock", "uno")
 
 
@@ -270,6 +274,8 @@ class ValveService:
         self.last_error: str | None = None
         self.stop_background_thread = threading.Event()
         self.background_thread: threading.Thread | None = None
+        # Real time (not self.clock, which tests replace) when the loop last finished a pass.
+        self.last_loop_pass_finished_at = time.monotonic()
 
     @property
     def available(self) -> bool:
@@ -428,11 +434,24 @@ class ValveService:
                 self.run_one_cycle()
             except Exception as unexpected_error:   # the heartbeat thread must never die quietly
                 self.last_error = f"valve background loop error: {describe_driver_error(unexpected_error)}"
+            self.last_loop_pass_finished_at = time.monotonic()
+
+    def is_background_loop_healthy(self, maximum_silence_seconds: float = MAXIMUM_LOOP_SILENCE_SECONDS) -> bool:
+        """For the systemd watchdog: is the heartbeat loop still running and making progress?
+
+        With no valve driver (mock off, or the Uno unavailable) there is no loop to watch, so
+        this says healthy: restarting would not bring a missing Uno back by itself."""
+        if self.valve_driver is None:
+            return True
+        if self.background_thread is None or not self.background_thread.is_alive():
+            return False
+        return time.monotonic() - self.last_loop_pass_finished_at <= maximum_silence_seconds
 
     def start_background_thread(self) -> None:
         if self.valve_driver is None or self.background_thread is not None:
             return
         self.stop_background_thread.clear()
+        self.last_loop_pass_finished_at = time.monotonic()
         self.background_thread = threading.Thread(target=self._background_loop, name="valve-heartbeat",
                                                   daemon=True)
         self.background_thread.start()

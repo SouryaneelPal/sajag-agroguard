@@ -12,6 +12,7 @@ also cuts each real valve run to SAJAG_DEMO_VALVE_SECONDS (default 10).
 Valve: SAJAG_VALVE=mock (default, no hardware) or SAJAG_VALVE=uno (the Arduino Uno
 from config.yaml; its pin 13 LED stands in for the valve). See app/valve.py.
 Approving a dose opens the valve; GET /api/valve/state shows what it is doing."""
+import asyncio
 import contextlib
 import functools
 import json
@@ -29,7 +30,7 @@ from pydantic import BaseModel
 
 from sensors.common import load_config
 
-from . import audit, db, dosing, phase0, simulator, sms, valve
+from . import audit, db, dosing, phase0, simulator, sms, systemd_notify, valve
 
 DEFAULT_PHONE = "+910000000001"                          # change to a real test number
 # KVK hard limits. These are CEILINGS: POST /api/kvk/cap may only lower the active cap
@@ -156,11 +157,36 @@ def create_app(db_path=None, valve_service=None):
     if valve_service is None:
         valve_service = valve.build_valve_service_from_environment()
 
+    def backend_is_healthy():
+        """For the systemd watchdog (app/systemd_notify.py): the valve loop is still making
+        progress, and the database lock can be taken within a few seconds (a request stuck
+        while holding it would freeze every API call)."""
+        if not valve_service.is_background_loop_healthy():
+            return False
+        if not database_lock.acquire(timeout=5):
+            return False
+        try:
+            conn.execute("SELECT 1").fetchone()
+        finally:
+            database_lock.release()
+        return True
+
     @contextlib.asynccontextmanager
     async def run_valve_while_app_runs(application):
-        """uvicorn start-up: start the heartbeat thread. Shut-down (Ctrl+C): send STOP first."""
+        """uvicorn start-up: start the heartbeat thread, tell systemd we are ready, and keep
+        its watchdog fed while healthy. Shut-down (Ctrl+C or systemd's SIGTERM): send STOP
+        first. Outside systemd the notify calls do nothing."""
         valve_service.start_background_thread()
+        systemd_notify.notify_systemd("READY=1")
+        watchdog_task = None
+        ping_interval_seconds = systemd_notify.watchdog_ping_interval_seconds()
+        if ping_interval_seconds is not None:
+            watchdog_task = asyncio.create_task(
+                systemd_notify.feed_watchdog_while_healthy(backend_is_healthy, ping_interval_seconds))
         yield
+        systemd_notify.notify_systemd("STOPPING=1")
+        if watchdog_task is not None:
+            watchdog_task.cancel()
         valve_service.shutdown()
 
     app = FastAPI(title="Sajag AgroGuard", lifespan=run_valve_while_app_runs)
