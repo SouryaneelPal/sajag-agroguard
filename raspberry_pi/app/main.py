@@ -493,8 +493,11 @@ def create_app(db_path=None, valve_service=None):
     @app.get("/api/valve/state")
     def valve_state():
         """Open/closed, which dose, seconds left and the last close reason. Not behind the
-        database lock: it only asks the valve service, which has its own lock."""
-        return valve_service.describe_state()
+        database lock: it only asks the valve service, which has its own lock.
+        demo_valve_seconds (None when demo mode is off) lets the UI warn before approving
+        that the valve will run for less time than the dose needs."""
+        return {**valve_service.describe_state(),
+                "demo_valve_seconds": valve.demo_valve_seconds_from_environment()}
 
     @app.post("/api/kvk/cap")
     @one_request_at_a_time

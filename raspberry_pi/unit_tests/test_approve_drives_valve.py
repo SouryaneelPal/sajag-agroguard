@@ -99,6 +99,7 @@ def test_approve_sends_one_dose_command_with_the_full_valve_seconds(tmp_path, mo
     valve_state = client.get("/api/valve/state").json()
     assert valve_state["valve"] == "open" and valve_state["dose_id"] == dose_id
     assert valve_state["seconds_left"] == FULL_VALVE_SECONDS_FOR_300_LITRES and valve_state["demo_note"] is None
+    assert valve_state["demo_valve_seconds"] is None                      # demo mode is off
     assert any(action.startswith(f"Valve opened for dose {dose_id} (uno)") for action in audit_actions(client))
 
 
@@ -117,7 +118,8 @@ def test_demo_mode_shortens_the_valve_run_and_says_so(tmp_path, monkeypatch, dem
     expected_note = f"demo: valve runs {expected_valve_seconds} s instead of 82 min"
     assert approval["valve"]["demo_shortened"] is True and approval["valve"]["demo_note"] == expected_note
     assert approval["valve"]["full_seconds"] == FULL_VALVE_SECONDS_FOR_300_LITRES
-    assert client.get("/api/valve/state").json()["demo_note"] == expected_note
+    valve_state = client.get("/api/valve/state").json()
+    assert valve_state["demo_note"] == expected_note and valve_state["demo_valve_seconds"] == expected_valve_seconds
 
 
 # ---------------- the Uno refuses or does not answer
