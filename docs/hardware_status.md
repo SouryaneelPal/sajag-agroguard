@@ -210,7 +210,22 @@ branch (commits after this test):
   mode; it now keeps a dark colour.
 
 These fixes were checked with unit tests and a headless browser against the mock valve
-(also in dark mode). They have **not** been re-tested with the real Uno yet.
+(also in dark mode). The backend fixes were then re-checked on the real Uno (next section).
+
+## Re-check of the 10 Dec fixes on real hardware
+
+Same Pi and Uno, latest `approve-drives-valve` pulled on the Pi. Backend started with
+`SAJAG_VALVE=uno SAJAG_DEMO_MODE=1 SAJAG_DEMO_VALVE_SECONDS=10` and a throw-away database
+in `/tmp`. Driven with HTTP requests on the Pi (no UI). LED times are from a stopwatch.
+
+| Test | What the Pi measured | LED (stopwatch) | Result |
+|---|---|---|---|
+| 1. Approve, 10 s run | The Uno accepted `DOSE 10` in 0.02 s, 3 heartbeats, closed at 10.65 s with `dose complete`; the audit says "Sent approval SMS" | On at once, off at 10.25 s | Pass |
+| 2. SMS "1" plus a second dose while a dose runs | Both refused with HTTP 409. The SMS "1" was audited as `REFUSED approval of dose 2: it is already running`, and a "not approved" SMS is in the outbox, marked `SENT`. The second dose was `BLOCKED` (dose 3). Only one "Valve opened" entry; closed at 10.66 s; audit chain OK | On once, no flicker, off at 10.15 s | Pass |
+
+The UI-only fixes (red box stays until clicked, the "Sensors: demo switches" chip name,
+greyed-out Stop button) were checked in the headless browser only, not by eye on the real
+Uno yet.
 
 ## To buy
 
