@@ -169,8 +169,48 @@ time measured by the Pi can be up to about 1.5 s late. LED times are from a stop
 - Stopping the backend with Ctrl+C (`kill -INT`) shut it down cleanly. No dose was running
   at that moment, so the "STOP first on shut-down" step was not seen on hardware (it is
   covered by a unit test).
-- Not tested yet: a real valve or pump (the LED on pin 13 still stands in), and the UI
-  driving the real Uno (the UI was only checked against the mock valve).
+- Not tested yet: a real valve or pump (the LED on pin 13 still stands in).
+
+## UI driving the real Uno, through the Pi (10 Dec 2026)
+
+Set-up: same Uno and Pi, backend started with `SAJAG_VALVE=uno SAJAG_DEMO_MODE=1
+SAJAG_DEMO_VALVE_SECONDS=15` and a throw-away database in `/tmp`, bound to 127.0.0.1:8000.
+The UI ran in Chrome on the Mac through an SSH tunnel (Mac port 8001 → Pi port 8000).
+Every step was clicked by hand; the Pi's valve state and audit log were checked over SSH
+after each step. Audit times are whole seconds. `vcgencmd get_throttled` was `0x0`.
+
+| Step | What was clicked | LED (stopwatch) | Screen | Pi record | Result |
+|---|---|---|---|---|---|
+| a. Approve, 15 s run | Reset demo → Approve → Approve in the sheet | On at once, off after about 13.5 s (probably a late stopwatch start: the Uno was told 15 s and has timed itself exactly in every earlier test) | Countdown, then "Valve closed: dose complete (reported by the Uno)", "Dose complete", card "Last closed: dose complete" | Opened 19:59:21, completed 19:59:36 (15 s), 4 heartbeats, status `completed`, audited | Pass |
+| b. Stop mid-dose | Reset demo → Approve → "Stop valve now" after about 5 s | On at once, off at once when Stop was clicked (5.74 s) | "Valve closed (confirmed by the …). Dose 3 stopped and logged.", card shows closed | Opened 20:02:10, stopped 20:02:15, Uno confirmed `closed`, status `stopped`, audited | Pass |
+| c. KVK cap below the dose | KVK → Caps → water 350 → 300 L; Farmer → Doses → Reply 1 | Stayed off | Approve greyed out "Blocked by KVK cap"; red box "Blocked by the Pi…"; red blocked SMS; card Closed | `Set water cap to 300 L`, then `BLOCKED dose 4: 350 L exceeds KVK cap 300 L` (HTTP 409); no DOSE sent | Pass |
+| d. Second approve while running | Reset demo → Approve → Doses → Reply 1 while running; a helper script on the Pi also tried to approve a real second dose 2 s in | On once, no flicker, off after about 15.1 s | Red box "SMS Reply 1 failed: dose is already running" (replaced by "Valve closed" a few seconds later); no refusal SMS under the "1" | Second dose: HTTP 409 "dose 5 is still running on the valve", audited. Reply 1: HTTP 409 but **not audited**. Valve kept running dose 5 to `dose complete` | Pi and LED pass; screen and audit problems (fixed below) |
+| e. Screen check | Looked over every screen | — | Problems listed below | Audit chain verified (27 entries) | Problems found (fixed below) |
+
+Problems found in steps d and e, fixed the same evening on the `approve-drives-valve`
+branch (commits after this test):
+
+- A red box could be replaced by a later green message. Now red boxes stay until the next
+  click; the green message is shown under it.
+- A refused SMS "1" got no answer. The Pi now sends "Sajag: not approved. <reason>", and
+  the UI's phone shows it.
+- "Dose is already running" refusals were not audited. They are now
+  (`REFUSED approval of dose N: it is already running`).
+- The yellow "Mock hardware" chip next to "Valve: Arduino Uno" looked like it was about the
+  valve. It is now "Sensors: demo switches".
+- After a dose finished, Home said "All good" while other zones were still dry. It now says
+  "Dose complete" (and "Watering now" while the valve is open).
+- "confirmed by the uno valve" now reads "confirmed by the Uno".
+- "Sent 1 queued SMS after signal returned" appeared after every approval with no signal
+  loss. The audit now says "Sent approval SMS" (or refusal / valve-failure SMS), and only
+  says "after signal returned" when the signal really came back.
+- The left-panel note on Doses said "300 L water (82 min)"; it now shows the real dose.
+- "Stop valve now" on Doses is greyed out while the valve is closed.
+- The second line on Home ("The valve will run about 95 minutes") was pale on pink in dark
+  mode; it now keeps a dark colour.
+
+These fixes were checked with unit tests and a headless browser against the mock valve
+(also in dark mode). They have **not** been re-tested with the real Uno yet.
 
 ## To buy
 
