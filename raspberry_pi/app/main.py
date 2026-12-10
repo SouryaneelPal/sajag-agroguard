@@ -7,9 +7,11 @@ environment variable to use a different file.
 
 Demo mode: POST /api/demo/reset deletes doses, unsent SMS and the cloud sync
 queue, so it only works when SAJAG_DEMO_MODE=1 is set (off by default)."""
+import functools
 import json
 import math
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -160,6 +162,21 @@ def create_app(db_path=None):
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
+    # One SQLite connection is shared by every request, and FastAPI runs requests in
+    # parallel threads. Without this lock, one request could read rows that belong to
+    # another request's query (we saw an HTTP 500 in the UI check), or two approvals
+    # could both pass the "still proposed?" check. RLock lets a locked endpoint call
+    # helpers that also touch the database.
+    database_lock = threading.RLock()
+
+    def one_request_at_a_time(endpoint_function):
+        """Decorator: run the whole endpoint while holding database_lock."""
+        @functools.wraps(endpoint_function)       # keeps the signature FastAPI reads
+        def endpoint_holding_the_lock(*arguments, **keyword_arguments):
+            with database_lock:
+                return endpoint_function(*arguments, **keyword_arguments)
+        return endpoint_holding_the_lock
+
     conn.execute("INSERT OR IGNORE INTO whitelist VALUES(?,?)", (DEFAULT_PHONE, "Demo farm"))
     conn.commit()
     gateway = sms.MockSMSGateway()
@@ -239,12 +256,15 @@ def create_app(db_path=None):
 
     # ---------------- basics
     @app.get("/health")
+    @one_request_at_a_time
     def health(): return {"ok": True, "online": state["online"]}
 
     @app.get("/api/field")
+    @one_request_at_a_time
     def field(): return simulator.make_field()
 
     @app.get("/api/readings/latest")
+    @one_request_at_a_time
     def latest_readings():
         """Newest REAL reading per sensor, as saved by data_logger.py. Simulated rows are
         never returned here, and an empty object means nothing real has been logged yet.
@@ -253,9 +273,11 @@ def create_app(db_path=None):
                 if sensor_name not in SENSORS_HIDDEN_UNTIL_LOGIN}
 
     @app.get("/api/crops")
+    @one_request_at_a_time
     def crops(ph: float, ec: float): return phase0.rank_crops(ph, ec)
 
     @app.post("/api/signal")
+    @one_request_at_a_time
     def signal(signal_update: Signal):
         state["online"] = signal_update.online
         return {"online": signal_update.online, **(flush() if signal_update.online else {})}
@@ -264,6 +286,7 @@ def create_app(db_path=None):
     # TODO(security): these endpoints need authentication before a real pump or valve
     # is connected (see the TODO at the top of create_app).
     @app.post("/api/dose/propose")
+    @one_request_at_a_time
     def propose(proposal: Propose):
         litres = dosing.water_litres(30, proposal.now_pct, 0.30, 10)
         final, capped = dosing.enforce_cap(litres, state["water_cap"])
@@ -275,9 +298,11 @@ def create_app(db_path=None):
                 "cap": state["water_cap"], "valve_minutes": round(dosing.valve_minutes(final, 55, 4), 1)}
 
     @app.post("/api/dose/{dose_id}/approve")
+    @one_request_at_a_time
     def approve_ep(dose_id: int, approval: Approve): return approve(dose_id, approval.who)
 
     @app.post("/api/kvk/cap")
+    @one_request_at_a_time
     def set_kvk_cap(cap_update: CapIn):
         """The KVK may LOWER the active cap (anything above 0 up to the hard maximum).
         It can never raise it above the maximum. Refused changes are audited too."""
@@ -296,6 +321,7 @@ def create_app(db_path=None):
         return {"water_cap": state["water_cap"], "urea_cap": state["urea_cap"]}
 
     @app.post("/api/dose/{dose_id}/adjust")
+    @one_request_at_a_time
     def adjust_dose(dose_id: int, adjustment: AdjustIn):
         dose_row = conn.execute("SELECT status,zone,amount,unit,kind FROM doses WHERE id=?", (dose_id,)).fetchone()
         if not dose_row:
@@ -315,6 +341,7 @@ def create_app(db_path=None):
                 "valve_minutes": round(dosing.valve_minutes(adjustment.amount, 55, 4), 1)}
 
     @app.get("/api/state")
+    @one_request_at_a_time
     def ui_state():
         latest = conn.execute("SELECT id,zone,amount,unit,cap,status FROM doses ORDER BY id DESC LIMIT 1").fetchone()
         latest_dose = (dict(zip(("id", "zone", "amount", "unit", "cap", "status"), latest, strict=True))
@@ -323,6 +350,7 @@ def create_app(db_path=None):
                 "urea_cap": state["urea_cap"], "latest_dose": latest_dose}
 
     @app.post("/api/demo/reset")
+    @one_request_at_a_time
     def demo_reset():
         """Wipes doses, unsent SMS and the cloud sync queue, so it is refused (HTTP 403)
         unless SAJAG_DEMO_MODE=1. Checked on every call, not only at start-up.
@@ -346,6 +374,7 @@ def create_app(db_path=None):
         return {"ok": True, "dose_id": cursor.lastrowid}
 
     @app.post("/api/sms/reply")
+    @one_request_at_a_time
     def reply(sms_reply: Reply):
         whitelist_numbers = [whitelist_row[0] for whitelist_row in conn.execute("SELECT number FROM whitelist")]
         verdict = sms.interpret_reply(sms_reply.sender, sms_reply.text, whitelist_numbers)
@@ -356,6 +385,7 @@ def create_app(db_path=None):
 
     # ---------------- Phase 0 soil modules
     @app.post("/api/soil/icar-score")
+    @one_request_at_a_time
     def icar(soil_sample: IcarIn):
         try:
             score_result = phase0.score_icar_soil_type(soil_sample.ph, soil_sample.ec, soil_sample.organic_carbon,
@@ -367,6 +397,7 @@ def create_app(db_path=None):
         return score_result
 
     @app.post("/api/soil/jar-test")
+    @one_request_at_a_time
     def jar(jar_test: JarIn):
         drain_points = ([tuple(drain_point) for drain_point in jar_test.drain_curve]
                         if jar_test.drain_curve else None)
@@ -379,6 +410,7 @@ def create_app(db_path=None):
         return jar_result
 
     @app.post("/api/soil/calibrate")
+    @one_request_at_a_time
     def calibrate(calibration_request: CalIn):
         calibrated_readings = phase0.calibrate_with_kvk(calibration_request.readings, calibration_request.factors)
         response = {"calibrated": calibrated_readings,
@@ -391,6 +423,7 @@ def create_app(db_path=None):
 
     # ---------------- cloud sync
     @app.post("/api/sync/enqueue")
+    @one_request_at_a_time
     def sync_enqueue(sync_item: EnqueueIn):
         if sync_item.kind not in SYNC_KINDS:
             raise HTTPException(422, f"kind must be one of {SYNC_KINDS}")
@@ -398,12 +431,14 @@ def create_app(db_path=None):
 
     @app.post("/sync/flush")
     @app.post("/api/sync/flush")
+    @one_request_at_a_time
     def sync_flush():
         if not state["online"]:
             return {"online": False, "sent": 0, "failed": 0, "note": "no signal; items stay queued"}
         return {"online": True, **flush()}
 
     @app.get("/api/sync/queue")
+    @one_request_at_a_time
     def sync_queue(status: str | None = None):
         rows = sync_queue_rows(conn, status)
         pending = sum(queue_row["status"] == "PENDING" for queue_row in rows) if not status else len(rows)
@@ -411,9 +446,11 @@ def create_app(db_path=None):
 
     # ---------------- audit
     @app.get("/api/audit")
+    @one_request_at_a_time
     def audit_all(): return audit.all_rows(conn)
 
     @app.get("/api/audit/verify")
+    @one_request_at_a_time
     def audit_verify(): return {"chain_ok": audit.verify(conn)}
 
     if DOCS_DIR.is_dir():                         # serve the UI prototype from the same address
