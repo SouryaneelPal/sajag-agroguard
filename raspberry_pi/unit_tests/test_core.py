@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from app import audit, db, dosing, phase0
+from app import audit, db, dosing, phase0, simulator
 from app.main import create_app
 
 
@@ -258,8 +258,13 @@ def test_demo_reset_works_in_demo_mode_and_is_audited(tmp_path, monkeypatch):
 
     reset = client.post("/api/demo/reset").json()
     assert reset["ok"] is True
+    # The fresh demo dose is for the driest zone of the same field data the Map shows,
+    # and its amount follows the normal dose maths and the (restored) 350 L cap.
+    driest_zone = min(simulator.make_field(), key=lambda zone_data: zone_data["moisture_pct"])
+    expected_litres, _ = dosing.enforce_cap(dosing.water_litres(30, driest_zone["moisture_pct"], 0.30, 10), 350.0)
     remaining_doses = app.state.conn.execute("SELECT id, zone, amount FROM doses").fetchall()
-    assert remaining_doses == [(reset["dose_id"], 7, 300.0)]        # only the fresh demo dose
+    assert remaining_doses == [(reset["dose_id"], driest_zone["zone"], expected_litres)]   # only the fresh demo dose
+    assert reset["zone"] == driest_zone["zone"]
     actions = [row["action"] for row in client.get("/api/audit").json()]
     assert any(action.startswith("Demo state reset") for action in actions)
     assert client.get("/api/audit/verify").json()["chain_ok"]
