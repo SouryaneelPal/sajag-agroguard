@@ -35,11 +35,16 @@ class UnoSerialBridge:
         if serial is None:
             raise SensorNotFoundError("pyserial is not installed. Run setup_pi.sh and activate the venv.")
         try:
-            self.serial_connection = serial.Serial(serial_port, baud_rate, timeout=read_timeout_seconds)
+            # exclusive=True: if another program (the backend with SAJAG_VALVE=uno, or
+            # data_logger.py) already has the port open, opening it here fails instead of
+            # two programs reading each other's replies. It works on Linux and macOS.
+            self.serial_connection = serial.Serial(serial_port, baud_rate, timeout=read_timeout_seconds,
+                                                   exclusive=True)
         except serial.SerialException as serial_error:
             raise SensorNotFoundError(
-                f"Arduino Uno not found on {serial_port}. Is the USB cable plugged in? "
-                "Check with: ls /dev/serial/by-id/ and ls /dev/ttyUSB*"
+                f"Arduino Uno not found on {serial_port}, or another program already has it open "
+                f"({serial_error}). Is the USB cable plugged in? Check with: ls /dev/serial/by-id/ and "
+                "ls /dev/ttyUSB*. Is the backend running with SAJAG_VALVE=uno?"
             ) from serial_error
         time.sleep(self.UNO_RESET_WAIT_SECONDS)
         self.serial_connection.reset_input_buffer()  # throw away boot noise
