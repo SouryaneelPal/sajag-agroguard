@@ -1,0 +1,53 @@
+# Sajag AgroGuard backend (FastAPI + the valve), started by systemd at boot.
+# Installed by raspberry_pi/deploy/install_services.sh into /etc/systemd/system/.
+# Paths are for user "souryaneel"; change User=, WorkingDirectory= and the paths below
+# if the Pi uses a different user name.
+
+[Unit]
+Description=Sajag AgroGuard backend (web API and valve)
+After=network.target
+# If it keeps failing, stop trying after 5 starts in 5 minutes instead of looping forever.
+# See why with: journalctl -u sajag-backend   Try again with: sudo systemctl reset-failed sajag-backend
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+# notify: the app tells systemd "READY=1" itself once it has started (app/systemd_notify.py).
+Type=notify
+User=souryaneel
+WorkingDirectory=/home/souryaneel/sajag-agroguard/raspberry_pi
+# Settings (valve, demo mode, database path) live here; see sajag.env.example.
+EnvironmentFile=/etc/sajag/sajag.env
+# Print each log line at once, so journalctl shows it straight away.
+Environment=PYTHONUNBUFFERED=1
+# At boot the Uno's USB port can appear a few seconds after this starts. Wait for it
+# (only when SAJAG_VALVE=uno, at most 30 s); this never fails the start.
+ExecStartPre=/bin/sh /home/souryaneel/sajag-agroguard/raspberry_pi/deploy/wait_for_uno.sh
+# 127.0.0.1 ONLY: there is no login yet, so the API must not be reachable from the network.
+# Reach it from the Mac through an SSH tunnel (see docs/pi_autostart.md).
+ExecStart=/home/souryaneel/agroguard-venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+TimeoutStartSec=90
+
+# Restart after a crash (and after a watchdog timeout, which counts as a failure).
+Restart=on-failure
+RestartSec=5
+
+# Freeze watchdog: the app sends "WATCHDOG=1" every 15 s while healthy. If 30 s pass
+# without one, systemd stops it (SIGABRT) and the Restart= rule above starts it again.
+# The Uno is still the last safety net: it closes the valve by itself 10 s after the
+# last HEARTBEAT, so a frozen Pi can never leave the valve open.
+WatchdogSec=30
+
+# Stopping: SIGTERM lets uvicorn run the app's shut-down code, which sends STOP to the
+# Uno first (up to 2 s for the reply) and closes the port. 30 s is far more than needed;
+# only after that does systemd force-kill it.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Small safety settings: no way to gain root, and system folders are read-only.
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
