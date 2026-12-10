@@ -289,47 +289,47 @@ const T = {
   en: {
     ok: 'All good', wa: 'Keep watch', ba: 'Act now', ap: 'Approve', nn: 'Not now', kv: 'Ask KVK',
     h: 'Home', m: 'Map', d: 'Doses', s: 'Soil', me: 'Me',
-    a1: (l) => `Zone 7 is thirsty. Give about ${l} litres.`,
+    a1: (zone, l) => `Zone ${zone} is thirsty. Give about ${l} litres.`,
     a2: (min) => `The valve will run about ${min} minutes.`,
     capBlk: (l, cap) => `Blocked: ${l} L exceeds KVK cap of ${cap} L.`,
-    smsPrev: (l, min) => `Sajag: Zone 7 likely thirsty (78% sure). Apx ${l} L (${min} min). Reply 1 to approve, 2 for KVK check.`,
+    smsPrev: (zone, l, min) => `Sajag: Zone ${zone} likely thirsty (78% sure). Apx ${l} L (${min} min). Reply 1 to approve, 2 for KVK check.`,
     smsPend: 'PENDING (offline): Reply 1 queued in outbox; will send when signal returns.',
     smsSent: (l, min) => `Sajag: Approved ${l} L. Valve opens now for about ${min} min.`,
     smsCapBlk: (l, cap) => `Blocked: ${l} L exceeds KVK limit of ${cap} L. Ask KVK to lower dose.`,
     soilHero1: 'Soil is slightly acidic (pH 6.1) and low in potash.',
     soilHero2: 'Groundnut & turmeric suit it. Add potash before paddy. Maize is vetoed if salinity (EC) ≥ 1.7 dS/m.',
     kvkFallback: 'Low confidence or sensor conflict falls back to "Check with KVK" instead of guessing.',
-    ureaLine: 'Zone 7 urea top-dress: 87 g (calculated for 10 m² at 40 kg/ha deficit).'
+    ureaLine: (zone) => `Zone ${zone} urea top-dress: 87 g (calculated for 10 m² at 40 kg/ha deficit).`
   },
   hi: {
     ok: 'सब ठीक है', wa: 'नज़र रखें', ba: 'अभी करें', ap: 'मंज़ूर करें', nn: 'अभी नहीं', kv: 'KVK से पूछें',
     h: 'होम', m: 'नक्शा', d: 'खुराक', s: 'मिट्टी', me: 'मेरा',
-    a1: (l) => `ज़ोन 7 को पानी चाहिए। लगभग ${l} लीटर दें।`,
+    a1: (zone, l) => `ज़ोन ${zone} को पानी चाहिए। लगभग ${l} लीटर दें।`,
     a2: (min) => `वाल्व लगभग ${min} मिनट चलेगा।`,
     capBlk: (l, cap) => `रोका गया: ${l} लीटर, KVK सीमा ${cap} लीटर से अधिक है।`,
-    smsPrev: (l, min) => `सजग: ज़ोन 7 में नमी कम है (78% निश्चित)। लगभग ${l} ली. (${min} मिनट)। मंज़ूरी के लिए 1, KVK जांच के लिए 2 भेजें।`,
+    smsPrev: (zone, l, min) => `सजग: ज़ोन ${zone} में नमी कम है (78% निश्चित)। लगभग ${l} ली. (${min} मिनट)। मंज़ूरी के लिए 1, KVK जांच के लिए 2 भेजें।`,
     smsPend: 'लंबित (ऑफ़लाइन): उत्तर 1 आउटबॉक्स में सुरक्षित है; नेटवर्क आते ही भेजा जाएगा।',
     smsSent: (l, min) => `सजग: ${l} लीटर मंज़ूर। वाल्व अब लगभग ${min} मिनट के लिए खुलेगा।`,
     smsCapBlk: (l, cap) => `रोका गया: ${l} लीटर की खुराक KVK सीमा (${cap} ली.) से ज़्यादा है।`,
     soilHero1: 'मिट्टी हल्की अम्लीय (pH 6.1) है और पोटाश कम है।',
     soilHero2: 'मूंगफली और हल्दी उपयुक्त हैं। धान से पहले पोटाश डालें। खारापन (EC ≥ 1.7) होने पर मक्का वर्जित है।',
     kvkFallback: 'कम विश्वास या सेंसर विरोधाभास होने पर ऐप अनुमान लगाने के बजाय "KVK से जांच करें" कहता है।',
-    ureaLine: 'ज़ोन 7 यूरिया खुराक: 87 ग्राम (10 वर्ग मी. क्षेत्र के लिए)।'
+    ureaLine: (zone) => `ज़ोन ${zone} यूरिया खुराक: 87 ग्राम (10 वर्ग मी. क्षेत्र के लिए)।`
   },
   ta: {
     ok: 'எல்லாம் நலம்', wa: 'கவனமாக இருங்கள்', ba: 'இப்போதே செய்யுங்கள்', ap: 'ஒப்புதல்', nn: 'இப்போது வேண்டாம்', kv: 'KVK-விடம் கேளுங்கள்',
     h: 'முகப்பு', m: 'வரைபடம்', d: 'அளவு', s: 'மண்', me: 'நான்',
-    a1: (l) => `மண்டலம் 7-க்கு தண்ணீர் தேவை. சுமார் ${l} லிட்டர் கொடுங்கள்.`,
+    a1: (zone, l) => `மண்டலம் ${zone}-க்கு தண்ணீர் தேவை. சுமார் ${l} லிட்டர் கொடுங்கள்.`,
     a2: (min) => `வால்வு சுமார் ${min} நிமிடங்கள் இயங்கும்.`,
     capBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி., KVK வரம்பு ${cap} லி.-ஐ விட அதிகம்.`,
-    smsPrev: (l, min) => `சஜக்: மண்டலம் 7-க்கு நீர் தேவை (78% உறுதி). சுமார் ${l} லி. (${min} நிமிடம்). ஒப்புதலுக்கு 1, KVK ஆய்வுக்கு 2 அனுப்பவும்.`,
+    smsPrev: (zone, l, min) => `சஜக்: மண்டலம் ${zone}-க்கு நீர் தேவை (78% உறுதி). சுமார் ${l} லி. (${min} நிமிடம்). ஒப்புதலுக்கு 1, KVK ஆய்வுக்கு 2 அனுப்பவும்.`,
     smsPend: 'நிலுவையில் (ஆஃப்லைன்): பதில் 1 வரிசையில் உள்ளது; சிக்னல் வந்ததும் அனுப்பப்படும்.',
     smsSent: (l, min) => `சஜக்: ${l} லிட்டர் ஒப்புதல் அளிக்கப்பட்டது. வால்வு ${min} நிமிடங்கள் இயங்கும்.`,
     smsCapBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி. அளவு KVK வரம்பு (${cap} லி.)-ஐ விட அதிகம்.`,
     soilHero1: 'மண் சற்று அமிலத்தன்மை கொண்டது (pH 6.1) மற்றும் பொட்டாஷ் குறைவாக உள்ளது.',
     soilHero2: 'நிலக்கடலை மற்றும் மஞ்சள் ஏற்றவை. நெல்லுக்கு முன் பொட்டாஷ் இடவும். உப்புத்தன்மை (EC ≥ 1.7) இருந்தால் மக்காச்சோளம் தவிர்க்கப்படும்.',
     kvkFallback: 'நம்பிக்கை குறைவாக இருந்தால் யூகிக்காமல் "KVK-விடம் சரிபார்க்கவும்" எனக் காட்டும்.',
-    ureaLine: 'மண்டலம் 7 யூரியா அளவு: 87 கிராம் (10 ச.மீ. பகுதிக்கு).'
+    ureaLine: (zone) => `மண்டலம் ${zone} யூரியா அளவு: 87 கிராம் (10 ச.மீ. பகுதிக்கு).`
   }
 };
 
@@ -360,7 +360,7 @@ const NOTES = {
   farms: 'FPO view: one Raspberry Pi pod serves 20–30 farms; approvals wait per farm.',
   queue: 'Offline SMS outbox and SQLite cloud_sync_queue persist when signal drops and flush on reconnect.',
   pod: 'Hardware swap: Mock or Real per device. Mixed states clearly show Mixed (Real + Mock) + per-sensor fallback badges.',
-  review: 'KVK reviews Zone 7 and can lower a dose (300 L -> 250 L), immediately syncing the Farmer card and SMS preview.',
+  review: 'KVK reviews the waiting dose and can lower it to 250 L, immediately syncing the Farmer card and SMS preview.',
   caps: 'Hard dose caps enforced across Farmer Approve, SMS Reply 1, and FastAPI POST /api/kvk/cap.',
   audit: 'Append-only tamper-evident chain (live SHA-256 hashes from SQLite when connected to FastAPI).',
   trial: 'Blinded 40-pot trial: observations are saved in this browser (demo) with timestamps; new entries append without overwriting. Not yet stored on the Pi or in the audit log.'
@@ -374,7 +374,10 @@ const DEFAULT_STATE = {
   mock: { sms: 1, sens: 1, crawl: 1 },
   zones: [...DEFAULT_ZONES],
   sel: 6,
-  dose: { id: 1, st: 'proposed', litres: 300, mins: 82, urea: 87 },
+  // Standalone demo dose: zone 7 is the one 'Act now' zone in DEFAULT_ZONES. With the Pi
+  // connected, the zone, litres and minutes all come from the Pi (see loadLiveData).
+  dose: { id: 1, zone: 7, st: 'proposed', litres: 300, mins: 82, urea: 87 },
+  fieldMoisture: [],
   sms: [],
   outbox: [],
   pend: 0,
@@ -407,6 +410,9 @@ try {
   if (raw) {
     const parsed = JSON.parse(raw);
     S = Object.assign(cloneDefault(), parsed);
+    // State saved by an older version of this page has no dose zone or field moisture.
+    if (typeof S.dose.zone !== 'number') S.dose.zone = DEFAULT_STATE.dose.zone;
+    if (!Array.isArray(S.fieldMoisture)) S.fieldMoisture = [];
   }
 } catch (e) { /* saved state unreadable or storage unavailable: start from defaults */ }
 
@@ -417,7 +423,7 @@ const t = (k, ...args) => {
 
 function initSmsIfEmpty() {
   if (!S.sms.length) {
-    S.sms = [{ f: 0, t: t('smsPrev', S.dose.litres, S.dose.mins), kind: 'proposal' }];
+    S.sms = [{ f: 0, t: t('smsPrev', S.dose.zone, S.dose.litres, S.dose.mins), kind: 'proposal' }];
   }
 }
 initSmsIfEmpty();
@@ -435,8 +441,7 @@ function log(who, act) {
 
 if (!S.aud.length) {
   log('system', 'Pod started, mock sensors on');
-  log('system', 'Zone 7 flagged Watch (heat)');
-  log('system', 'Zone 7 promoted to Act: heat + soil agree');
+  log('system', 'Zone 7 flagged Act now (demo field, backend not connected)');
   save();
 }
 
@@ -498,43 +503,85 @@ async function refreshLiveAuditAndQueue() {
   }
 }
 
+// Moisture below 20 % = "Act now", below 25 % = "Keep watch" (same rule for Home and Map).
+function zoneCategoryFromMoisture(moisturePercent) {
+  return moisturePercent < 20 ? 'ba' : moisturePercent < 25 ? 'wa' : 'ok';
+}
+
+// Counts for Home, taken from the same S.zones the Map draws.
+function fieldSummary() {
+  const actNowZoneNumbers = [];
+  let watchZoneCount = 0;
+  S.zones.forEach((zoneCategory, zoneIndex) => {
+    if (zoneCategory === 'ba') actNowZoneNumbers.push(zoneIndex + 1);
+    if (zoneCategory === 'wa') watchZoneCount += 1;
+  });
+  return { actNowZoneNumbers, watchZoneCount };
+}
+
+// Valve minutes for a water dose: 55 drippers x 4 L/hour, as in the Pi's dose maths.
+// One helper, so the same litres always show the same minutes everywhere.
+function valveMinutesFor(litres) {
+  return Math.round((litres * 60) / (55 * 4));
+}
+
+function applyDoseFromPi(doseFromPi) {
+  S.dose.id = doseFromPi.id;
+  S.dose.zone = doseFromPi.zone;
+  S.dose.litres = Math.round(doseFromPi.amount);
+  S.dose.mins = valveMinutesFor(doseFromPi.amount);
+  S.dose.st = doseFromPi.status;
+}
+
+// Field, caps and dose from the Pi. If there is no dose yet, propose one for the driest
+// "Act now" zone, using that zone's own moisture (the Pi does the dose maths).
+async function loadLiveData() {
+  const fieldZones = await api('/api/field');           // a plain list of 24 zones
+  if (Array.isArray(fieldZones) && fieldZones.length === 24) {
+    S.zones = fieldZones.map(zone => zoneCategoryFromMoisture(zone.moisture_pct));
+    S.fieldMoisture = fieldZones.map(zone => zone.moisture_pct);
+    S.fieldSimulated = fieldZones.some(zone => zone.simulated === true);
+  }
+
+  let st = null;
+  try {
+    st = await api('/api/state');
+  } catch (error) {
+    showBackendError('Loading caps and the latest dose', error);
+  }
+  if (st) {
+    if (typeof st.water_cap === 'number') S.caps.water = st.water_cap;
+    if (typeof st.urea_cap === 'number') S.caps.urea = st.urea_cap;
+    if (st.latest_dose) {
+      applyDoseFromPi(st.latest_dose);
+    } else if (Array.isArray(fieldZones)) {
+      const actNowZones = fieldZones.filter(zone => zoneCategoryFromMoisture(zone.moisture_pct) === 'ba');
+      if (actNowZones.length) {
+        const driestZone = actNowZones.reduce((driest, zone) => zone.moisture_pct < driest.moisture_pct ? zone : driest);
+        const proposal = await api('/api/dose/propose', { method: 'POST', body: JSON.stringify({ zone: driestZone.zone, now_pct: driestZone.moisture_pct }) });
+        S.dose.id = proposal.dose_id;
+        S.dose.zone = driestZone.zone;
+        S.dose.litres = Math.round(proposal.litres);
+        S.dose.mins = valveMinutesFor(proposal.litres);
+        S.dose.st = 'proposed';
+      } else {
+        S.dose.st = 'none';                               // no zone needs water right now
+      }
+    }
+    if (S.sms.length && S.sms[0].kind === 'proposal') {
+      S.sms[0].t = t('smsPrev', S.dose.zone, S.dose.litres, S.dose.mins);
+    }
+  }
+  S.sel = S.dose.zone - 1;                                // Map opens on the dose's zone
+}
+
 async function bootstrapBackend() {
   try {
     const health = await api('/health');
     if (!health || !health.ok) return;
     S.apiLive = true;
     S.off = !health.online;
-
-    const fieldZones = await api('/api/field');           // a plain list of 24 zones
-    if (Array.isArray(fieldZones) && fieldZones.length === 24) {
-      S.zones = fieldZones.map(zone => zone.moisture_pct < 20 ? 'ba' : zone.moisture_pct < 25 ? 'wa' : 'ok');
-      S.fieldSimulated = fieldZones.some(zone => zone.simulated === true);
-    }
-
-    let st = null;
-    try {
-      st = await api('/api/state');
-    } catch (error) {
-      showBackendError('Loading caps and the latest dose', error);
-    }
-    if (st) {
-      if (typeof st.water_cap === 'number') S.caps.water = st.water_cap;
-      if (typeof st.urea_cap === 'number') S.caps.urea = st.urea_cap;
-      if (st.latest_dose) {
-        S.dose.id = st.latest_dose.id;
-        S.dose.litres = Math.round(st.latest_dose.amount);
-        S.dose.mins = Math.round((S.dose.litres * 60) / (55 * 4));
-        S.dose.st = st.latest_dose.status;
-      } else {
-        const prop = await api('/api/dose/propose', { method: 'POST', body: JSON.stringify({ zone: 7, now_pct: 20 }) });
-        S.dose.id = prop.dose_id;
-        S.dose.litres = Math.round(prop.litres);
-        S.dose.mins = Math.round(prop.valve_minutes);
-      }
-      if (S.sms.length && S.sms[0].kind === 'proposal') {
-        S.sms[0].t = t('smsPrev', S.dose.litres, S.dose.mins);
-      }
-    }
+    await loadLiveData();
     await refreshLiveAuditAndQueue();
     render();
   } catch (e) {
@@ -610,6 +657,8 @@ function farmer() {
         S.off ? 'Offline: SMS queued in outbox until signal returns.' : 'Done and logged to audit chain.',
         `<button class="btn d" data-a="stop">Stop valve now</button>`
       );
+    } else if (d === 'none') {
+      topCard = hero('ok', 'No zone needs water right now.', 'The Pi checks the field again on the next scan.', '');
     } else if (stopped) {
       topCard = hero(
         'wa',
@@ -623,16 +672,19 @@ function farmer() {
         : '';
       topCard = hero(
         'ba',
-        t('a1', S.dose.litres),
+        t('a1', S.dose.zone, S.dose.litres),
         t('a2', S.dose.mins),
         blockBanner
         + `<button class="btn" data-a="open" ${blocked ? 'disabled' : ''}>${blocked ? 'Blocked by KVK cap' : t('ap')}</button>`
         + `<button class="btn o" data-a="kvk">${t('kv')}</button>`
       );
     }
+    const { actNowZoneNumbers, watchZoneCount } = fieldSummary();
+    const otherDryZoneCount = actNowZoneNumbers.filter(zoneNumber => zoneNumber !== S.dose.zone).length;
     return topCard + `<div class="card"><h3>Also today</h3>`
-      + `<div class="row"><span>4 zones to watch</span>${tag('wa')}</div>`
-      + `<div class="row"><span>${t('ureaLine')}</span>${tag(S.dose.urea <= S.caps.urea ? 'ok' : 'ba', `${S.dose.urea}g / ${S.caps.urea}g`)}</div>`
+      + (otherDryZoneCount ? `<div class="row"><span>${otherDryZoneCount} other zone${otherDryZoneCount === 1 ? '' : 's'} also dry (see Map)</span>${tag('ba')}</div>` : '')
+      + `<div class="row"><span>${watchZoneCount} zone${watchZoneCount === 1 ? '' : 's'} to watch</span>${tag(watchZoneCount ? 'wa' : 'ok', watchZoneCount ? t('wa') : t('ok'))}</div>`
+      + `<div class="row"><span>${t('ureaLine', S.dose.zone)}</span>${tag(S.dose.urea <= S.caps.urea ? 'ok' : 'ba', `${S.dose.urea}g / ${S.caps.urea}g`)}</div>`
       + `<div class="row"><span>Soil advice & salinity veto ready</span>${tag('in', 'Soil tab')}</div>`
       + `</div>`;
   }
@@ -646,17 +698,18 @@ function farmer() {
     return dataLabel + `<div class="grid">`
       + S.zones.map((v, i) => `<button class="z ${v} ${i === z ? 'sel' : ''}" data-z="${i}">${{ ok: '✓', wa: '!', ba: '✕' }[v]}${i + 1}</button>`).join('')
       + `</div><div class="card" style="margin-top:10px"><h3>Zone ${z + 1}</h3>${tag(k)}`
-      + `<p style="margin:8px 0 0">${k === 'ba' ? 'Heat and soil both say thirsty. Water needed.' : k === 'wa' ? 'One sense is worried. We will look again next scan before acting.' : 'Nothing to do.'}</p></div>`;
+      + (typeof S.fieldMoisture[z] === 'number' ? `<div class="row"><span>Soil moisture</span><b>${S.fieldMoisture[z]}%${S.fieldSimulated ? ' (simulated)' : ''}</b></div>` : '')
+      + `<p style="margin:8px 0 0">${k === 'ba' ? 'Soil is dry (below 20%). Water needed.' : k === 'wa' ? 'Soil is getting dry (20–25%). We will look again next scan before acting.' : 'Nothing to do.'}</p></div>`;
   }
 
   if (tb === 'doses') {
     const uOk = S.dose.urea <= S.caps.urea;
-    return `<div class="card"><h3>Zone 7: water dose</h3>`
+    return `<div class="card"><h3>Zone ${S.dose.zone}: water dose</h3>`
       + `<div class="row"><span>Recommended amount</span><b>${S.dose.litres} L (${S.dose.mins} min)</b></div>`
       + `<div class="row"><span>KVK water limit</span><b>${S.caps.water} L</b></div>`
       + `<div class="row"><span>Status</span>${d === 'approved' ? tag('ok', 'Approved') : d === 'stopped' ? tag('ba', 'Stopped') : blocked ? tag('ba', 'Cap blocked') : tag('wa', 'Needs you')}</div>`
       + `</div>`
-      + `<div class="card"><h3>Zone 7: urea top-dress</h3>`
+      + `<div class="card"><h3>Zone ${S.dose.zone}: urea top-dress</h3>`
       + `<div class="row"><span>Calculated dose (10 m²)</span><b>${S.dose.urea} g</b></div>`
       + `<div class="row"><span>KVK urea limit</span><b>${S.caps.urea} g</b></div>`
       + `<div class="row"><span>Cap check</span>${tag(uOk ? 'ok' : 'ba', uOk ? 'Within cap' : 'Blocked')}</div>`
@@ -754,7 +807,7 @@ function kvk() {
   if (tb === 'review') {
     const blocked = isWaterBlocked();
     return `<div class="card"><h3>Waiting for KVK check</h3>`
-      + `<div class="row"><span>Ramesh, Zone 7: water</span>${tag(blocked ? 'ba' : 'wa', blocked ? 'Exceeds cap' : '1 case')}</div>`
+      + `<div class="row"><span>Zone ${S.dose.zone}: water</span>${tag(blocked ? 'ba' : 'wa', blocked ? 'Exceeds cap' : '1 case')}</div>`
       + `<p>Current dose: <b>${S.dose.litres} L (${S.dose.mins} min)</b>. Hard limit: <b>${S.caps.water} L</b>. Heat and soil agree (78% sure).</p>`
       + `<button class="btn" data-a="kok" ${blocked ? 'disabled' : ''}>Agree with ${S.dose.litres} L dose</button>`
       + `<button class="btn o" data-a="klow" ${S.dose.litres <= 250 ? 'disabled' : ''}>Lower dose to 250 L (68 min)</button>`
@@ -763,7 +816,7 @@ function kvk() {
   if (tb === 'caps') {
     return `<div class="card"><h3>Hard dose caps</h3>`
       + [['water', 'Water per trigger (L)', 50], ['urea', 'Urea per zone (g)', 10]].map(c => `<div class="row"><span>${c[1]}</span><div class="tg"><button data-cap="${c[0]}-">−</button><b style="min-width:44px;text-align:center">${S.caps[c[0]]}</b><button data-cap="${c[0]}+">+</button></div></div>`).join('')
-      + (isWaterBlocked() ? `<div class="sms b" style="margin-top:8px"><b>Active block:</b> Zone 7 dose (${S.dose.litres} L) is above the ${S.caps.water} L cap. Farmer Approve and SMS Reply 1 are locked.</div>` : '')
+      + (isWaterBlocked() ? `<div class="sms b" style="margin-top:8px"><b>Active block:</b> Zone ${S.dose.zone} dose (${S.dose.litres} L) is above the ${S.caps.water} L cap. Farmer Approve and SMS Reply 1 are locked.</div>` : '')
       + `<p class="mut" style="font-size:12px">Every cap change is written to the append-only audit log and enforced on the Pi backend.</p></div>`;
   }
   if (tb === 'audit') {
@@ -793,7 +846,7 @@ function sheet() {
   if (S.sh === 'appr') {
     const blocked = isWaterBlocked();
     return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Approve this dose?</h3>`
-      + `<p>Zone 7: about <b>${S.dose.litres} litres</b> of water (${S.dose.mins} min).</p>`
+      + `<p>Zone ${S.dose.zone}: about <b>${S.dose.litres} litres</b> of water (${S.dose.mins} min).</p>`
       + safety()
       + `<button class="btn" data-a="go" ${blocked ? 'disabled' : ''}>${blocked ? 'Blocked by KVK cap' : t('ap')}</button>`
       + `<button class="btn o" data-a="x">${t('nn')}</button></div></div>`;
@@ -881,7 +934,7 @@ async function handleAction(d) {
   } else if (d.l) {
     S.lang = d.l;
     if (S.sms.length && S.sms[0].kind === 'proposal') {
-      S.sms[0].t = t('smsPrev', S.dose.litres, S.dose.mins);
+      S.sms[0].t = t('smsPrev', S.dose.zone, S.dose.litres, S.dose.mins);
     }
   } else if (d.c) {
     S.cons[d.c] = S.cons[d.c] ? 0 : 1;
@@ -940,10 +993,19 @@ async function handleAction(d) {
     try { localStorage.removeItem('sajag_v2'); } catch (e) { /* storage unavailable: nothing to remove */ }
     S = cloneDefault();
     S.apiLive = wasApiLive;
-    if (backendResetDoseId) S.dose.id = backendResetDoseId;
+    if (wasApiLive) {
+      // Same field, caps and fresh dose as the Pi now has (not the built-in demo zones).
+      try {
+        await loadLiveData();
+      } catch (error) {
+        showBackendError('Reloading the field after the reset', error);
+      }
+    } else if (backendResetDoseId) {
+      S.dose.id = backendResetDoseId;
+    }
     initSmsIfEmpty();
     log('system', 'Pod started, mock sensors on');
-    log('system', 'Zone 7 promoted to Act: heat + soil agree');
+    if (!wasApiLive) log('system', 'Zone 7 flagged Act now (demo field, backend not connected)');
     if (wasApiLive) await refreshLiveAuditAndQueue();
     S.toast = 'Demo reset cleanly.';
   } else if (d.a) {
@@ -997,7 +1059,7 @@ async function handleAction(d) {
           const smsQueued = String(approvalResponse.sms || '').startsWith('PENDING');
           if (smsQueued) {
             const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone 7)` });
+            S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone ${S.dose.zone})` });
             S.pend = S.outbox.length;
             S.sms.push({ f: 0, t: t('smsPend') });
             S.toast = 'Approved by the Pi. Offline: SMS queued in outbox.';
@@ -1014,14 +1076,14 @@ async function handleAction(d) {
         if (!viaSms) S.sms.push({ f: 1, t: '1' });
         if (S.off) {
           const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone 7)` });
+          S.outbox.push({ ts, text: `Approve ${S.dose.litres} L water (Zone ${S.dose.zone})` });
           S.pend = S.outbox.length;
           S.sms.push({ f: 0, t: t('smsPend') });
-          log(viaSms ? 'sms' : 'farmer', `Queued offline approval (${S.dose.litres} L, Zone 7)`);
+          log(viaSms ? 'sms' : 'farmer', `Queued offline approval (${S.dose.litres} L, Zone ${S.dose.zone})`);
           S.toast = 'Offline: approval queued in outbox.';
         } else {
           S.sms.push({ f: 0, t: t('smsSent', S.dose.litres, S.dose.mins) });
-          log(viaSms ? 'sms' : 'farmer', `Approved ${S.dose.litres} L water, Zone 7 (cap ${S.caps.water} L)`);
+          log(viaSms ? 'sms' : 'farmer', `Approved ${S.dose.litres} L water, Zone ${S.dose.zone} (cap ${S.caps.water} L)`);
           S.toast = `Approved ${S.dose.litres} L (demo, backend not connected).`;
         }
       }
@@ -1044,7 +1106,7 @@ async function handleAction(d) {
       }
     } else if (a === 'kvk' || a === 'r2') {
       S.sms.push({ f: 1, t: '2' }, { f: 0, t: 'Sent to KVK for a check.' });
-      log('farmer', 'Asked for KVK check, Zone 7');
+      log('farmer', `Asked for KVK check, Zone ${S.dose.zone}`);
       S.toast = 'Sent to KVK. Nothing runs until they reply.';
     } else if (a === 'rx') {
       S.sms.push({ f: 1, t: '1 (from +91 90000 00000)' }, { f: 0, t: 'Ignored: number not on this farm\'s whitelist.', b: true });
@@ -1059,7 +1121,7 @@ async function handleAction(d) {
         await refreshLiveAuditAndQueue();
       }
     } else if (a === 'kok') {
-      log('KVK expert', `Agreed with ${S.dose.litres} L, Zone 7`);
+      log('KVK expert', `Agreed with ${S.dose.litres} L, Zone ${S.dose.zone}`);
       S.toast = 'Logged.';
     } else if (a === 'klow') {
       let loweredLitres = 250;
@@ -1079,11 +1141,11 @@ async function handleAction(d) {
         S.dose.litres = loweredLitres;
         S.dose.mins = loweredMinutes;
         if (S.sms.length && S.sms[0].kind === 'proposal') {
-          S.sms[0].t = t('smsPrev', loweredLitres, loweredMinutes);
+          S.sms[0].t = t('smsPrev', S.dose.zone, loweredLitres, loweredMinutes);
         } else {
-          S.sms.push({ f: 0, t: t('smsPrev', loweredLitres, loweredMinutes), kind: 'proposal' });
+          S.sms.push({ f: 0, t: t('smsPrev', S.dose.zone, loweredLitres, loweredMinutes), kind: 'proposal' });
         }
-        log('KVK expert', `Lowered Zone 7 dose to ${loweredLitres} L (${loweredMinutes} min)`);
+        log('KVK expert', `Lowered Zone ${S.dose.zone} dose to ${loweredLitres} L (${loweredMinutes} min)`);
         S.toast = `Lowered to ${loweredLitres} L and synced to Farmer screen & SMS preview.`;
       }
       if (S.apiLive) await refreshLiveAuditAndQueue();
