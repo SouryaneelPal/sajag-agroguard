@@ -334,12 +334,18 @@ const T = {
     liveDaysAgo: (days) => `${days} days`,
     liveAsking: 'Asking the Pi…',
     liveUnreachable: 'Cannot reach the Pi.',
-    liveUnreachableHelp: (clockTime) => `No readings are shown until it answers again. Last try: ${clockTime}. Check that the Pi is on and the SSH tunnel is open.`,
+    liveUnreachableHelp: (clockTime) => `No readings are shown until it answers again. Last answer from the Pi: ${clockTime}. Check that the Pi is on and the SSH tunnel is open.`,
+    liveNoAnswerYet: 'none yet',
     livePiError: (message) => `The Pi answered with an error: ${message}`,
     liveDemo: 'Demo',
     liveDemoNote: (seconds) => `Demo mode is on: each valve run lasts only ${seconds} s. The readings themselves are real.`,
     liveCheckNow: 'Check now',
-    liveNoPosition: 'The GPS position is never shown here.'
+    liveNoPosition: 'The GPS position is never shown here.',
+    // ---- The "Pi" chip at the top of every screen
+    piChipChecking: 'Pi: checking…',
+    piChipLive: 'Pi: live',
+    piChipLiveReload: 'Pi: live (reload the page to use it)',
+    piChipOffline: 'Pi: offline'
   },
   hi: {
     ok: 'सब ठीक है', wa: 'नज़र रखें', ba: 'अभी करें', ap: 'मंज़ूर करें', nn: 'अभी नहीं', kv: 'KVK से पूछें',
@@ -363,7 +369,9 @@ const T = {
     liveFresh: null, liveStale: null, liveAgeUnknown: null, liveAt: null, liveSecondsAgo: null,
     liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
-    liveNoPosition: null
+    liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
   },
   ta: {
     ok: 'எல்லாம் நலம்', wa: 'கவனமாக இருங்கள்', ba: 'இப்போதே செய்யுங்கள்', ap: 'ஒப்புதல்', nn: 'இப்போது வேண்டாம்', kv: 'KVK-விடம் கேளுங்கள்',
@@ -387,7 +395,9 @@ const T = {
     liveFresh: null, liveStale: null, liveAgeUnknown: null, liveAt: null, liveSecondsAgo: null,
     liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
-    liveNoPosition: null
+    liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
   }
 };
 
@@ -559,11 +569,39 @@ function describePiFlush(flushResult) {
     + (stillWaiting ? `, ${stillWaiting} still waiting` : '') + ' (counts from the Pi)';
 }
 
+// ---------------- Is the Pi answering? ONE check, used by the chip on every screen and by
+// the Live sensors screen, so the two can never disagree. Every request through api() counts:
+// any HTTP answer means the Pi is reachable; a network error or time-out means it is not.
+const PI_CONTACT_FRESH_SECONDS = 15;
+const piContact = {
+  pageStartedAt: Date.now(),
+  lastAnswerAt: null,       // Date.now() of the last answer from the Pi
+  lastFailureAt: null       // Date.now() of the last request that got no answer
+};
+
+// 'checking' (first request still waiting), 'live' (an answer in the last 15 s and no failure
+// since), or 'offline' (the last request failed, or nothing has answered for 15 s).
+function piContactState(nowMilliseconds = Date.now()) {
+  const freshMilliseconds = PI_CONTACT_FRESH_SECONDS * 1000;
+  const lastAnswerAt = piContact.lastAnswerAt;
+  const lastFailureAt = piContact.lastFailureAt;
+  if (lastFailureAt !== null && (lastAnswerAt === null || lastFailureAt > lastAnswerAt)) return 'offline';
+  if (lastAnswerAt !== null) return nowMilliseconds - lastAnswerAt <= freshMilliseconds ? 'live' : 'offline';
+  return nowMilliseconds - piContact.pageStartedAt <= freshMilliseconds ? 'checking' : 'offline';
+}
+
 async function api(path, opts = {}) {
-  const res = await fetch(API_BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    ...opts
-  });
+  let res;
+  try {
+    res = await fetch(API_BASE + path, {
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts
+    });
+  } catch (networkError) {
+    piContact.lastFailureAt = Date.now();     // no answer at all: Pi off, tunnel closed, or timed out
+    throw networkError;
+  }
+  piContact.lastAnswerAt = Date.now();        // even an HTTP error is an answer from the Pi
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detailText = Array.isArray(data.detail)
@@ -828,7 +866,6 @@ const liveSensors = {
   demoValveSeconds: null,     // a number when the Pi is in demo mode
   piReachable: null,          // null = not asked yet, then true or false
   errorMessage: '',           // the Pi answered, but with an error
-  lastAskedClockTime: '',
   requestIsRunning: false
 };
 
@@ -846,7 +883,6 @@ async function getJsonWithTimeout(path) {
 async function pollLiveSensors() {
   if (S.role !== 'Farmer' || S.tab !== 'sensors' || liveSensors.requestIsRunning) return;
   liveSensors.requestIsRunning = true;
-  liveSensors.lastAskedClockTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   try {
     const [latestReadings, valveState] = await Promise.all([
       getJsonWithTimeout('/api/readings/latest'),
@@ -931,8 +967,12 @@ function liveSensorsInner() {
   if (liveSensors.piReachable === null) {
     return `<div class="row"><span>${t('liveAsking')}</span>${tag('in', '…')}</div>`;
   }
-  if (liveSensors.piReachable === false) {
-    return `<div class="sms b" role="alert"><b>${t('liveUnreachable')}</b><br>${escapeHtml(t('liveUnreachableHelp', liveSensors.lastAskedClockTime))}</div>`;
+  // The same check as the chip at the top, so the box and the chip always agree.
+  if (liveSensors.piReachable === false || piContactState() === 'offline') {
+    const lastAnswerClockTime = piContact.lastAnswerAt === null
+      ? t('liveNoAnswerYet')
+      : new Date(piContact.lastAnswerAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="sms b" role="alert"><b>${t('liveUnreachable')}</b><br>${escapeHtml(t('liveUnreachableHelp', lastAnswerClockTime))}</div>`;
   }
   if (liveSensors.errorMessage) {
     return `<div class="sms b" role="alert"><b>${escapeHtml(t('livePiError', liveSensors.errorMessage))}</b></div>`;
@@ -959,6 +999,51 @@ function liveSensorsScreen() {
 }
 
 setInterval(pollLiveSensors, LIVE_SENSORS_POLL_SECONDS * 1000);
+
+// ---------------- The "Pi" chip
+const PI_HEALTH_CHECK_SECONDS = 5;
+const PI_HEALTH_CHECK_TIMEOUT_MILLISECONDS = 4000;
+
+// Every 5 s, on every screen: ask GET /health if nothing else has had an answer in that time.
+// It has a time limit, so a Pi that stops answering turns the chip red instead of leaving it waiting.
+async function checkPiHealthIfQuiet() {
+  if (piContact.lastAnswerAt !== null && Date.now() - piContact.lastAnswerAt < PI_HEALTH_CHECK_SECONDS * 1000) return;
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(() => abortController.abort(), PI_HEALTH_CHECK_TIMEOUT_MILLISECONDS);
+  try {
+    await api('/health', { signal: abortController.signal });
+  } catch (error) {
+    // already recorded by api(); the chip shows it
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function piContactChip() {
+  const contactState = piContactState();
+  // The page started without the Pi (demo data): say so, so "live" is not mistaken for live data.
+  const liveText = S.apiLive ? t('piChipLive') : t('piChipLiveReload');
+  const chipClass = { checking: '', live: 'g', offline: 'b' }[contactState];
+  const chipText = { checking: t('piChipChecking'), live: liveText, offline: t('piChipOffline') }[contactState];
+  return `<span id="piContactChip" class="${chipClass}" data-contact-state="${contactState}" role="status">${chipText}</span>`;
+}
+
+// Twice a second: redraw only the chip, and the Sensors box when the Pi's state changed,
+// so both turn red (and back to green) together without waiting for a full redraw.
+let lastShownPiContactState = null;
+function refreshPiContactDisplay() {
+  const contactState = piContactState();
+  const chipElement = document.getElementById('piContactChip');
+  if (chipElement) chipElement.outerHTML = piContactChip();
+  if (contactState !== lastShownPiContactState) {
+    lastShownPiContactState = contactState;
+    const liveSensorsElement = document.getElementById('liveSensors');
+    if (liveSensorsElement) liveSensorsElement.innerHTML = liveSensorsInner();
+  }
+}
+
+setInterval(checkPiHealthIfQuiet, PI_HEALTH_CHECK_SECONDS * 1000);
+setInterval(refreshPiContactDisplay, 500);
 
 const tag = (k, x) => `<span class="tag ${k}">${{ ok: '✓', wa: '!', ba: '✕', in: '•' }[k]} ${x || t(k)}</span>`;
 const ROLES = {
@@ -990,7 +1075,7 @@ function chips() {
   const pendingTotal = Math.max(S.pend, S.outbox.length);
   return `<div class="chips">`
     + `<span class="${S.off ? 'w' : 'g'}">${S.off ? 'No signal: working offline' : 'Signal OK'}</span>`
-    + `<span class="${S.apiLive ? 'g' : ''}">${S.apiLive ? 'Pi API Live' : 'Standalone'}</span>`
+    + piContactChip()
     + `<span>Saved ${S.saved}</span>`
     + (pendingTotal ? `<span class="w">${pendingTotal} waiting to send</span>` : '')
     + `<span class="${hw.cls}">${hw.text}</span>`
