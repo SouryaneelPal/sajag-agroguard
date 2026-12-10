@@ -1,0 +1,35 @@
+# Sajag AgroGuard sensor logger (data_logger.py), started by systemd at boot.
+# Installed by raspberry_pi/deploy/install_services.sh into /etc/systemd/system/.
+# Paths are for user "souryaneel"; change them if the Pi uses a different user name.
+
+[Unit]
+Description=Sajag AgroGuard sensor logger (CSV + database)
+After=network.target sajag-backend.service
+# Stop retrying after 5 failed starts in 5 minutes (see journalctl -u sajag-logger).
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=souryaneel
+WorkingDirectory=/home/souryaneel/sajag-agroguard/raspberry_pi
+# The SAME settings file as the backend. With SAJAG_VALVE=uno in it, data_logger.py
+# skips the Uno, so only the backend ever opens the Uno's serial port. (The port is
+# also opened in exclusive mode, so a second program would get an error, not a share.)
+EnvironmentFile=/etc/sajag/sajag.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/souryaneel/agroguard-venv/bin/python data_logger.py
+
+Restart=on-failure
+RestartSec=10
+
+# SIGINT is Ctrl+C: data_logger.py then closes its sensors and files properly.
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
