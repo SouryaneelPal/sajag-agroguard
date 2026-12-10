@@ -6,13 +6,20 @@ Database file: raspberry_pi/data/sajag.db by default. Set the SAJAG_DB_PATH
 environment variable to use a different file.
 
 Demo mode: POST /api/demo/reset deletes doses, unsent SMS and the cloud sync
-queue, so it only works when SAJAG_DEMO_MODE=1 is set (off by default)."""
+queue, so it only works when SAJAG_DEMO_MODE=1 is set (off by default). Demo mode
+also cuts each real valve run to SAJAG_DEMO_VALVE_SECONDS (default 10).
+
+Valve: SAJAG_VALVE=mock (default, no hardware) or SAJAG_VALVE=uno (the Arduino Uno
+from config.yaml; its pin 13 LED stands in for the valve). See app/valve.py.
+Approving a dose opens the valve; GET /api/valve/state shows what it is doing."""
+import contextlib
 import functools
 import json
 import math
 import os
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -20,7 +27,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import audit, db, dosing, phase0, simulator, sms
+from sensors.common import load_config
+
+from . import audit, db, dosing, phase0, simulator, sms, valve
 
 DEFAULT_PHONE = "+910000000001"                          # change to a real test number
 # KVK hard limits. These are CEILINGS: POST /api/kvk/cap may only lower the active cap
@@ -36,6 +45,9 @@ DEFAULT_DATABASE_PATH = db.DEFAULT_DATABASE_PATH
 # item 7): GPS gives the exact position of the farm to anyone on the same network.
 SENSORS_HIDDEN_UNTIL_LOGIN = frozenset({"gps"})
 SYNC_KINDS = ("scan", "dose", "audit")
+# Dose statuses while the valve may be open. Left over after a crash or restart, they are
+# marked aborted at start-up: opening the Uno's port resets it, which closes its valve.
+VALVE_ACTIVE_STATUSES = ("running", "stop not confirmed")
 
 
 # ---------------- cloud_sync_queue helpers: save locally first, upload when possible
@@ -128,13 +140,30 @@ def database_path_from_environment():
     return db.database_path_from_environment()
 
 
-def create_app(db_path=None):
+def water_reading_save_interval_seconds():
+    """Save the Uno's water reading as often as data_logger.py would (config.yaml)."""
+    return float(load_config()["logging"]["log_interval_seconds"])
+
+
+def create_app(db_path=None, valve_service=None):
     """Build the app around one SQLite file. Tests pass a file inside pytest's tmp_path;
-    with no argument the path comes from database_path_from_environment()."""
+    with no argument the path comes from database_path_from_environment().
+    valve_service: tests pass one built on a fake driver; with none, SAJAG_VALVE decides."""
     if db_path is None:
         db_path = database_path_from_environment()
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)   # e.g. creates raspberry_pi/data/
-    app = FastAPI(title="Sajag AgroGuard")
+    valve.demo_valve_seconds_from_environment()     # a bad SAJAG_DEMO_VALVE_SECONDS stops start-up here
+    if valve_service is None:
+        valve_service = valve.build_valve_service_from_environment()
+
+    @contextlib.asynccontextmanager
+    async def run_valve_while_app_runs(application):
+        """uvicorn start-up: start the heartbeat thread. Shut-down (Ctrl+C): send STOP first."""
+        valve_service.start_background_thread()
+        yield
+        valve_service.shutdown()
+
+    app = FastAPI(title="Sajag AgroGuard", lifespan=run_valve_while_app_runs)
     # TODO(security): before ANY real pump or valve is connected:
     #   1. Add authentication to the dose-approval endpoints (POST /api/dose/propose,
     #      POST /api/dose/{dose_id}/approve and POST /api/sms/reply). Today anyone who
@@ -164,9 +193,19 @@ def create_app(db_path=None):
     #   8. POST /api/dose/{dose_id}/stop: anyone on the network can stop a dose (stopping is
     #      the safe direction, but it could still cancel a farmer's irrigation), and its
     #      "who" is caller-supplied, so the audit log can name someone who never acted.
+    #   9. The valve (app/valve.py). With SAJAG_VALVE=uno, approving a dose OPENS A REAL
+    #      VALVE, so items 1, 3 and 4 above stop being "only the simulator" problems:
+    #      anyone on the network can open it. Never run SAJAG_VALVE=uno on a real farm until
+    #      they are fixed. Also:
+    #      - POST /api/dose/{dose_id}/stop now sends a real STOP (see item 8).
+    #      - GET /api/valve/state shows anyone whether the valve is open, for which dose and
+    #        for how long, which tells them when nobody is watering.
+    #      - SAJAG_DEMO_MODE=1 cuts every real valve run to SAJAG_DEMO_VALVE_SECONDS, so the
+    #        field gets far less water than approved. It must stay off on a real farm.
     # Fine for the simulator and the mock SMS gateway; NOT safe with real hardware.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     conn = db.connect(db_path)
+    app.state.valve = valve_service
     # One SQLite connection is shared by every request, and FastAPI runs requests in
     # parallel threads. Without this lock, one request could read rows that belong to
     # another request's query (we saw an HTTP 500 in the UI check), or two approvals
@@ -277,15 +316,107 @@ def create_app(db_path=None):
         if not math.isfinite(amount) or amount > active_cap:
             audited(who, f"BLOCKED dose {dose_id}: {amount:.0f} {unit} exceeds KVK cap {active_cap:.0f} {unit}")
             raise HTTPException(409, f"dose {amount:.0f} {unit} exceeds KVK cap {active_cap:.0f} {unit}")
+        if dose_kind != "water":
+            # Only water goes through the valve; there is no urea pump yet.
+            audited(who, f"BLOCKED dose {dose_id}: no {dose_kind} doser is connected")
+            raise HTTPException(409, f"no {dose_kind} doser is connected, so this dose cannot run")
+        # Refuse BEFORE approving if the valve cannot run, so the dose stays "proposed"
+        # and can be approved again once the valve is free or plugged in.
+        valve_state = valve_service.describe_state()
+        if not valve_state["available"]:
+            audited(who, f"BLOCKED dose {dose_id}: valve unavailable ({valve_service.unavailable_reason})")
+            raise HTTPException(503, f"Valve unavailable: {valve_service.unavailable_reason}")
+        if valve_state["dose_id"] is not None:
+            audited(who, f"BLOCKED dose {dose_id}: dose {valve_state['dose_id']} is still running on the valve")
+            raise HTTPException(409, f"dose {valve_state['dose_id']} is still running on the valve; stop it first")
+        valve_minutes = dosing.valve_minutes(amount, 55, 4)
+        valve_plan = valve.plan_valve_run(valve_minutes, valve.demo_valve_seconds_from_environment())
         conn.execute("UPDATE doses SET status='approved' WHERE id=?", (dose_id,))
-        conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
-                     (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}."))
         conn.commit()
         enqueue_sync(conn, "dose", {"dose": dose_id, "zone": zone, "amount": amount, "unit": unit})
         audited(who, f"Approved dose {dose_id}: {amount:.0f} {unit}, zone {zone}")
+        # The dose only counts as running once the valve driver answers "accepted".
+        try:
+            dose_reply = valve_service.start_dose(dose_id, valve_plan["seconds"], valve_plan["demo_note"])
+        except valve.ValveError as valve_error:
+            conn.execute("UPDATE doses SET status='valve failed' WHERE id=?", (dose_id,))
+            conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
+                         (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}, "
+                                         f"but the valve did NOT open. Check the pod."))
+            conn.commit()
+            audited("valve", f"Valve did NOT open for dose {dose_id} ({valve_service.driver_name}): {valve_error}")
+            if state["online"]:
+                flush()
+            raise HTTPException(502, f"Approved, but the valve did NOT open: {valve_error}") from valve_error
+        conn.execute("UPDATE doses SET status='running' WHERE id=?", (dose_id,))
+        conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
+                     (DEFAULT_PHONE, f"Sajag: approved {amount:.0f} {unit} for zone {zone}. Valve open."))
+        conn.commit()
+        demo_note_text = f", {valve_plan['demo_note']}" if valve_plan["demo_note"] else ""
+        audited("valve", f"Valve opened for dose {dose_id} ({valve_service.driver_name}): "
+                         f"{valve_plan['seconds']} s{demo_note_text}")
         if state["online"]:
             flush()
-        return {"status": "approved", "sms": "sent" if state["online"] else "PENDING (offline)"}
+        return {"status": "running", "sms": "sent" if state["online"] else "PENDING (offline)",
+                "valve": {"driver": valve_service.driver_name, **valve_plan, "valve_minutes": round(valve_minutes, 1),
+                          "reply": dose_reply}}
+
+    def record_valve_closed(dose_id, close_reason, stop_was_requested):
+        """Called by the valve thread when the valve closed by itself (or at shut-down)."""
+        with database_lock:
+            dose_row = conn.execute("SELECT status,zone,amount,unit FROM doses WHERE id=?", (dose_id,)).fetchone()
+            if not dose_row or dose_row[0] not in VALVE_ACTIVE_STATUSES:
+                # e.g. the dose was already stopped, or wiped by a demo reset
+                audited("valve", f"Valve closed ({close_reason}) for dose {dose_id}, "
+                                 f"which was already {dose_row[0] if dose_row else 'deleted'}")
+                return
+            _, zone, amount, unit = dose_row
+            if close_reason == "dose complete":
+                new_status = "completed"
+            elif stop_was_requested:
+                new_status = "stopped"
+            else:
+                new_status = f"aborted ({close_reason})"
+            conn.execute("UPDATE doses SET status=? WHERE id=?", (new_status, dose_id))
+            conn.commit()
+            audited("valve", f"Dose {dose_id} {new_status}: valve closed ({close_reason}), "
+                             f"{amount:.0f} {unit}, zone {zone}")
+
+    water_save_interval_seconds = water_reading_save_interval_seconds()   # read config.yaml once
+    last_water_reading_saved_at = [0.0]          # a list so the inner function can change it
+
+    def save_uno_water_readings(sensor_messages):
+        """The backend owns the Uno's port when SAJAG_VALVE=uno, so it saves the water
+        readings data_logger.py would have saved (same table, same names, same interval)."""
+        water_messages = [message for message in sensor_messages if message.get("sensor") == "water"]
+        if not water_messages:
+            return
+        if time.monotonic() - last_water_reading_saved_at[0] < water_save_interval_seconds:
+            return
+        newest_water_message = water_messages[-1]
+        water_values = {field_name: newest_water_message[field_name] for field_name in ("raw_value", "voltage")
+                        if field_name in newest_water_message}
+        if not water_values:
+            return
+        with database_lock:
+            db.save_sensor_reading(conn, datetime.now().astimezone().isoformat(timespec="seconds"),
+                                   "water_sensor", water_values, simulated=False)
+        last_water_reading_saved_at[0] = time.monotonic()
+
+    valve_service.on_valve_closed = record_valve_closed
+    valve_service.on_sensor_messages = save_uno_water_readings
+    left_over_doses = conn.execute("SELECT id, status FROM doses WHERE status IN (?, ?)",
+                                   VALVE_ACTIVE_STATUSES).fetchall()
+    for left_over_dose_id, left_over_status in left_over_doses:
+        conn.execute("UPDATE doses SET status='aborted (backend restarted)' WHERE id=?", (left_over_dose_id,))
+        conn.commit()
+        audited("system", f"Dose {left_over_dose_id} aborted (backend restarted): it was {left_over_status} "
+                          f"when the backend stopped")
+    if not valve_service.available:
+        audited("system", f"Valve unavailable at start-up ({valve_service.driver_name}): "
+                          f"{valve_service.unavailable_reason}")
+    print(f"Valve driver: {valve_service.driver_name}"
+          + ("" if valve_service.available else f" - VALVE UNAVAILABLE: {valve_service.unavailable_reason}"))
 
     # ---------------- basics
     @app.get("/health")
@@ -336,16 +467,34 @@ def create_app(db_path=None):
         if not dose_row:
             raise HTTPException(404, "dose not found")
         previous_status, zone, amount, unit = dose_row
-        # TODO(valve): when a UnoValveController (sensors/uno_valve_control.py) is
-        # configured, send the real STOP here BEFORE marking the dose stopped, and return
-        # the Uno's reply. If the Uno does not answer, still mark it stopped but report the
-        # error, so the farmer knows to close the valve by hand. No valve is connected yet,
-        # so nothing is sent to any hardware today.
+        valve_closed_reply = None
+        if valve_service.is_running(dose_id):
+            # Send STOP first; the dose is only called "stopped" once the valve confirms.
+            try:
+                valve_closed_reply = valve_service.stop_dose(dose_id)
+            except valve.ValveError as valve_error:
+                conn.execute("UPDATE doses SET status='stop not confirmed' WHERE id=?", (dose_id,))
+                conn.commit()
+                audited(stop_request.who, f"STOP for dose {dose_id} NOT confirmed by the valve: {valve_error}")
+                raise HTTPException(
+                    502, f"Valve NOT confirmed closed for dose {dose_id}: {valve_error}") from valve_error
         conn.execute("UPDATE doses SET status='stopped' WHERE id=?", (dose_id,))
         conn.commit()
-        audited(stop_request.who, f"Stopped dose {dose_id}: {amount:.0f} {unit}, zone {zone} (was {previous_status})")
+        if valve_closed_reply is not None:
+            valve_command = f"closed (confirmed by the {valve_service.driver_name} valve)"
+        else:
+            valve_command = "not sent: this dose was not running on the valve"
+        audited(stop_request.who, f"Stopped dose {dose_id}: {amount:.0f} {unit}, zone {zone} "
+                                  f"(was {previous_status}); valve {valve_command}")
         return {"dose_id": dose_id, "status": "stopped", "previous_status": previous_status,
-                "valve_command": "not sent: no valve is connected yet"}
+                "valve_closed_confirmed": valve_closed_reply is not None, "valve_command": valve_command,
+                "valve_reply": valve_closed_reply}
+
+    @app.get("/api/valve/state")
+    def valve_state():
+        """Open/closed, which dose, seconds left and the last close reason. Not behind the
+        database lock: it only asks the valve service, which has its own lock."""
+        return valve_service.describe_state()
 
     @app.post("/api/kvk/cap")
     @one_request_at_a_time
@@ -404,6 +553,15 @@ def create_app(db_path=None):
         if os.getenv("SAJAG_DEMO_MODE") != "1":
             audited("system", "REFUSED demo reset: demo mode is off (set SAJAG_DEMO_MODE=1)")
             raise HTTPException(403, "Demo reset is only allowed in demo mode (SAJAG_DEMO_MODE=1)")
+        running_dose_id = valve_service.describe_state()["dose_id"]
+        if running_dose_id is not None:
+            # Never wipe a dose while its valve is open: close it first, or refuse.
+            try:
+                valve_service.stop_dose(running_dose_id)
+            except valve.ValveError as valve_error:
+                audited("system", f"REFUSED demo reset: valve for dose {running_dose_id} not confirmed closed")
+                raise HTTPException(502, f"Demo reset refused: {valve_error}") from valve_error
+            audited("system", f"Valve closed for dose {running_dose_id} before the demo reset")
         state["online"] = True
         state["water_cap"] = cap_maximums["water"]
         state["urea_cap"] = cap_maximums["urea"]

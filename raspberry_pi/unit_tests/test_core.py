@@ -57,7 +57,7 @@ def test_unknown_number_cannot_approve(tmp_path):
     assert bad["result"] == "ignored"
     good = client.post("/api/sms/reply",
                        json={"sender": "+91 0000000001".replace(" ", ""), "text": "1", "dose_id": dose_id})
-    assert good.json()["status"] == "approved"
+    assert good.json()["status"] == "running"     # approved, and the (mock) valve opened
 
 def test_dose_over_cap_is_clamped(tmp_path):
     client = make(tmp_path)
@@ -164,7 +164,7 @@ def test_kvk_cap_blocks_approval_and_sms_until_lowered(tmp_path):
     assert adj["litres"] == 250.0
     assert adj["valve_minutes"] == 68.2
     ok = client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"}).json()
-    assert ok["status"] == "approved"
+    assert ok["status"] == "running"
     assert client.get("/api/audit/verify").json()["chain_ok"]
 
 
