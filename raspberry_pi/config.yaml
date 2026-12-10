@@ -38,6 +38,10 @@ uno_serial_bridge:
   serial_port: /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0
   baud_rate: 115200
   read_timeout_seconds: 2.0
+  # The UI calls the water sensor "Wet" at or above this raw_value (0..1023), else "Dry".
+  # Measured on 9 Dec 2026 (docs/hardware_status.md): dry reads 0, wet reads about 220-285.
+  # 100 sits well between them. Re-check it if the sensor or its wiring changes.
+  wet_at_or_above_raw_value: 100
 
 # ---------------------------------------------------------------
 # Planned hardware (NOT purchased yet). Values are the planned

@@ -42,9 +42,11 @@ CAP_UNITS = {"water": "L", "urea": "g"}
 DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"  # repo-root/docs
 # The database path logic lives in app/db.py so data_logger.py uses exactly the same file.
 DEFAULT_DATABASE_PATH = db.DEFAULT_DATABASE_PATH
-# Sensors left out of GET /api/readings/latest because the API has no login yet (see TODO
-# item 7): GPS gives the exact position of the farm to anyone on the same network.
-SENSORS_HIDDEN_UNTIL_LOGIN = frozenset({"gps"})
+# GET /api/readings/latest has no login yet (see TODO item 7), so for these sensors it
+# shows ONLY the listed values. GPS: whether it has a fix and how many satellites, never
+# the position (latitude, longitude, altitude), which would show where the farm is.
+# A list of what is allowed (not of what is hidden), so a new GPS value stays hidden.
+SENSOR_VALUES_SHOWN_BEFORE_LOGIN = {"gps": frozenset({"has_fix", "satellites_in_use", "satellites_in_view"})}
 SYNC_KINDS = ("scan", "dose", "audit")
 # Dose statuses while the valve may be open. Left over after a crash or restart, they are
 # marked aborted at start-up: opening the Uno's port resets it, which closes its valve.
@@ -146,6 +148,49 @@ def water_reading_save_interval_seconds():
     return float(load_config()["logging"]["log_interval_seconds"])
 
 
+def water_wet_threshold_raw_value():
+    """raw_value at or above this counts as "wet" (config.yaml, uno_serial_bridge)."""
+    return float(load_config()["uno_serial_bridge"]["wet_at_or_above_raw_value"])
+
+
+def reading_age_seconds(timestamp_text, now=None):
+    """How many seconds ago a reading was saved, using the Pi's own clock (the browser's
+    clock may be different). None if the timestamp has no UTC offset or cannot be read."""
+    try:
+        reading_time = datetime.fromisoformat(timestamp_text)
+    except (TypeError, ValueError):
+        return None
+    if reading_time.tzinfo is None:
+        return None
+    now = datetime.now().astimezone() if now is None else now
+    return round((now - reading_time).total_seconds())
+
+
+def describe_latest_readings(latest_readings, wet_threshold_raw_value, now=None):
+    """Turn the newest reading per sensor into what GET /api/readings/latest shows:
+    - age_seconds: how old each reading is, so the screen can mark it stale;
+    - water_sensor gets "level": "wet" or "dry" from its raw_value (None if it has none);
+    - sensors in SENSOR_VALUES_SHOWN_BEFORE_LOGIN keep only their allowed values."""
+    described_readings = {}
+    for sensor_name, reading in latest_readings.items():
+        sensor_values = reading["values"]
+        allowed_value_names = SENSOR_VALUES_SHOWN_BEFORE_LOGIN.get(sensor_name)
+        if allowed_value_names is not None:
+            sensor_values = {value_name: value for value_name, value in sensor_values.items()
+                             if value_name in allowed_value_names}
+            if not sensor_values:
+                continue                   # nothing left that may be shown
+        described_reading = {**reading, "values": sensor_values,
+                             "age_seconds": reading_age_seconds(reading["timestamp"], now)}
+        if sensor_name == "water_sensor":
+            raw_value = sensor_values.get("raw_value")
+            is_a_number = isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool)
+            described_reading["level"] = (("wet" if raw_value >= wet_threshold_raw_value else "dry")
+                                          if is_a_number else None)
+        described_readings[sensor_name] = described_reading
+    return described_readings
+
+
 def create_app(db_path=None, valve_service=None):
     """Build the app around one SQLite file. Tests pass a file inside pytest's tmp_path;
     with no argument the path comes from database_path_from_environment().
@@ -214,8 +259,9 @@ def create_app(db_path=None, valve_service=None):
     #        refused unless SAJAG_DEMO_MODE=1; must stay off on a real farm.
     #      - GET /api/state: shows the online status, caps and latest dose to anyone.
     #   7. GET /api/readings/latest shows the latest real sensor readings to anyone on the
-    #      network. GPS is left out (SENSORS_HIDDEN_UNTIL_LOGIN) because it gives the field's
-    #      exact position; the other sensors are still visible to everyone.
+    #      network. For GPS it shows only fix yes/no and the satellite counts
+    #      (SENSOR_VALUES_SHOWN_BEFORE_LOGIN), never the field's exact position; the other
+    #      sensors are fully visible to everyone.
     #   8. POST /api/dose/{dose_id}/stop: anyone on the network can stop a dose (stopping is
     #      the safe direction, but it could still cancel a farmer's irrigation), and its
     #      "who" is caller-supplied, so the audit log can name someone who never acted.
@@ -424,6 +470,7 @@ def create_app(db_path=None, valve_service=None):
                              f"{amount:.0f} {unit}, zone {zone}")
 
     water_save_interval_seconds = water_reading_save_interval_seconds()   # read config.yaml once
+    wet_threshold_raw_value = water_wet_threshold_raw_value()
     last_water_reading_saved_at = [0.0]          # a list so the inner function can change it
 
     def save_uno_water_readings(sensor_messages):
@@ -471,11 +518,13 @@ def create_app(db_path=None, valve_service=None):
     @app.get("/api/readings/latest")
     @one_request_at_a_time
     def latest_readings():
-        """Newest REAL reading per sensor, as saved by data_logger.py. Simulated rows are
-        never returned here, and an empty object means nothing real has been logged yet.
-        GPS is still saved in the database but not shown here until login exists."""
-        return {sensor_name: reading for sensor_name, reading in db.latest_real_sensor_readings(conn).items()
-                if sensor_name not in SENSORS_HIDDEN_UNTIL_LOGIN}
+        """Newest REAL reading per sensor. Two programs write them into the same table:
+        data_logger.py (distance, GPS, motion...) and, with SAJAG_VALVE=uno, this backend
+        itself (the Uno's water readings). "Newest" is the last row saved for each sensor.
+        Simulated rows are never returned, and an empty object means nothing real has been
+        logged yet. GPS shows only fix and satellites, never the position (see
+        SENSOR_VALUES_SHOWN_BEFORE_LOGIN); the position stays in the database only."""
+        return describe_latest_readings(db.latest_real_sensor_readings(conn), wet_threshold_raw_value)
 
     @app.get("/api/crops")
     @one_request_at_a_time

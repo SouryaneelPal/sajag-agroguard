@@ -115,19 +115,22 @@ def test_latest_readings_endpoint_returns_newest_real_reading_per_sensor(tmp_pat
 
     latest = TestClient(create_app(database_path)).get("/api/readings/latest").json()
 
+    # age_seconds depends on today's date, so it is checked separately.
+    reading_ages = {sensor_name: reading.pop("age_seconds") for sensor_name, reading in latest.items()}
     assert latest == {
         "hcsr04": {"timestamp": "2026-12-09T10:00:05+05:30", "values": {"distance_centimetres": 29.5},
                    "simulated": False},
         "water_sensor": {"timestamp": "2026-12-09T10:00:05+05:30", "values": {"raw_value": 0, "voltage": 0.0},
-                         "simulated": False},
+                         "simulated": False, "level": "dry"},
     }
+    assert all(isinstance(age_seconds, int) for age_seconds in reading_ages.values())
 
 
 def test_latest_readings_endpoint_is_empty_before_anything_is_logged(tmp_path) -> None:
     assert TestClient(create_app(str(tmp_path / "fresh.db"))).get("/api/readings/latest").json() == {}
 
 
-def test_latest_readings_endpoint_hides_gps_until_login_exists(tmp_path) -> None:
+def test_latest_readings_endpoint_hides_the_gps_position_until_login_exists(tmp_path) -> None:
     database_path = str(tmp_path / "gps_hidden.db")
     database_connection = db.connect(database_path)
     db.save_sensor_reading(database_connection, "2026-12-09T10:00:00+05:30", "gps",
@@ -138,7 +141,10 @@ def test_latest_readings_endpoint_hides_gps_until_login_exists(tmp_path) -> None
 
     response_text = TestClient(create_app(database_path)).get("/api/readings/latest").text
 
-    assert set(json.loads(response_text)) == {"hcsr04", "water_sensor"}
+    latest = json.loads(response_text)
+    assert set(latest) == {"gps", "hcsr04", "water_sensor"}
+    # Only "has a fix" is shown for GPS; the position is not.
+    assert latest["gps"]["values"] == {"has_fix": True}
     assert "19.068717" not in response_text and "72.890933" not in response_text
     # The position is still kept in the database; it is only hidden from the API.
     assert db.latest_real_sensor_readings(database_connection)["gps"]["values"]["latitude_degrees"] == 19.068717

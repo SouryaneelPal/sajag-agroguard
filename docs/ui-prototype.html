@@ -269,6 +269,13 @@ h3 { font-size: 14px; margin: 0 0 6px; }
   cursor: pointer;
 }
 .tg button.on { background: #17240F; color: #fff; }
+/* Live sensors: a stale reading is greyed out. Fixed colours, because the phone screen
+   stays light in dark mode (the theme's --mut turns light and would be unreadable here). */
+.live-row { min-height: 56px; }
+.live-row .live-value { font-size: 17px; font-weight: 700; }
+.live-row .live-time { font-size: 12.5px; color: #5B6753; }
+.live-row.stale .live-value, .live-row.stale .live-name { color: #8A9182; }
+.live-row.never .live-value { color: #5B6753; font-weight: 400; font-size: 14px; }
 .locked-entry {
   background: #F4F1E6;
   border: 1px solid #D9D2BC;
@@ -303,7 +310,42 @@ const T = {
     soilHero1: 'Soil is slightly acidic (pH 6.1) and low in potash.',
     soilHero2: 'Groundnut & turmeric suit it. Add potash before paddy. Maize is vetoed if salinity (EC) ≥ 1.7 dS/m.',
     kvkFallback: 'Low confidence or sensor conflict falls back to "Check with KVK" instead of guessing.',
-    ureaLine: (zone) => `Zone ${zone} urea top-dress: 87 g (calculated for 10 m² at 40 kg/ha deficit).`
+    ureaLine: (zone) => `Zone ${zone} urea top-dress: 87 g (calculated for 10 m² at 40 kg/ha deficit).`,
+    // ---- Live sensors screen (keys start with "live"; Hindi and Tamil are still to do, see below)
+    sens: 'Sensors',
+    liveTitle: 'Live sensors',
+    liveIntro: 'Real readings from the Pi, checked every 5 seconds.',
+    liveDistance: 'Distance (HC-SR04)',
+    liveWater: 'Water sensor',
+    liveGps: 'GPS',
+    liveWet: 'Wet',
+    liveDry: 'Dry',
+    liveRaw: (rawValue) => `raw ${rawValue} of 1023`,
+    liveFix: (hasFix) => `Fix: ${hasFix ? 'yes' : 'no'}`,
+    liveSatellites: (inUse, inView) => `Satellites: ${inUse} in use` + (inView === null ? '' : `, ${inView} in view`),
+    liveNoReading: 'No reading yet',
+    liveFresh: 'Live',
+    liveStale: 'Stale',
+    liveAgeUnknown: 'Age unknown',
+    liveAt: (clockTime, ageText) => `at ${clockTime} (${ageText} ago)`,
+    liveSecondsAgo: (seconds) => `${seconds} s`,
+    liveMinutesAgo: (minutes) => `${minutes} min`,
+    liveHoursAgo: (hours) => `${hours} h`,
+    liveDaysAgo: (days) => `${days} days`,
+    liveAsking: 'Asking the Pi…',
+    liveUnreachable: 'Cannot reach the Pi.',
+    liveUnreachableHelp: (clockTime) => `No readings are shown until it answers again. Last answer from the Pi: ${clockTime}. Check that the Pi is on and the SSH tunnel is open.`,
+    liveNoAnswerYet: 'none yet',
+    livePiError: (message) => `The Pi answered with an error: ${message}`,
+    liveDemo: 'Demo',
+    liveDemoNote: (seconds) => `Demo mode is on: each valve run lasts only ${seconds} s. The readings themselves are real.`,
+    liveCheckNow: 'Check now',
+    liveNoPosition: 'The GPS position is never shown here.',
+    // ---- The "Pi" chip at the top of every screen
+    piChipChecking: 'Pi: checking…',
+    piChipLive: 'Pi: live',
+    piChipLiveReload: 'Pi: live (reload the page to use it)',
+    piChipOffline: 'Pi: offline'
   },
   hi: {
     ok: 'सब ठीक है', wa: 'नज़र रखें', ba: 'अभी करें', ap: 'मंज़ूर करें', nn: 'अभी नहीं', kv: 'KVK से पूछें',
@@ -318,7 +360,18 @@ const T = {
     soilHero1: 'मिट्टी हल्की अम्लीय (pH 6.1) है और पोटाश कम है।',
     soilHero2: 'मूंगफली और हल्दी उपयुक्त हैं। धान से पहले पोटाश डालें। खारापन (EC ≥ 1.7) होने पर मक्का वर्जित है।',
     kvkFallback: 'कम विश्वास या सेंसर विरोधाभास होने पर ऐप अनुमान लगाने के बजाय "KVK से जांच करें" कहता है।',
-    ureaLine: (zone) => `ज़ोन ${zone} यूरिया खुराक: 87 ग्राम (10 वर्ग मी. क्षेत्र के लिए)।`
+    ureaLine: (zone) => `ज़ोन ${zone} यूरिया खुराक: 87 ग्राम (10 वर्ग मी. क्षेत्र के लिए)।`,
+    // TODO(Surashri): Hindi for the Live sensors screen. Fill in each null below with the
+    // Hindi words for the English key of the same name (in T.en). Until then English is shown.
+    // Keys written as functions in T.en must be functions here too, with the same inputs.
+    sens: null, liveTitle: null, liveIntro: null, liveDistance: null, liveWater: null, liveGps: null,
+    liveWet: null, liveDry: null, liveRaw: null, liveFix: null, liveSatellites: null, liveNoReading: null,
+    liveFresh: null, liveStale: null, liveAgeUnknown: null, liveAt: null, liveSecondsAgo: null,
+    liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
+    liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
+    liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
   },
   ta: {
     ok: 'எல்லாம் நலம்', wa: 'கவனமாக இருங்கள்', ba: 'இப்போதே செய்யுங்கள்', ap: 'ஒப்புதல்', nn: 'இப்போது வேண்டாம்', kv: 'KVK-விடம் கேளுங்கள்',
@@ -333,7 +386,18 @@ const T = {
     soilHero1: 'மண் சற்று அமிலத்தன்மை கொண்டது (pH 6.1) மற்றும் பொட்டாஷ் குறைவாக உள்ளது.',
     soilHero2: 'நிலக்கடலை மற்றும் மஞ்சள் ஏற்றவை. நெல்லுக்கு முன் பொட்டாஷ் இடவும். உப்புத்தன்மை (EC ≥ 1.7) இருந்தால் மக்காச்சோளம் தவிர்க்கப்படும்.',
     kvkFallback: 'நம்பிக்கை குறைவாக இருந்தால் யூகிக்காமல் "KVK-விடம் சரிபார்க்கவும்" எனக் காட்டும்.',
-    ureaLine: (zone) => `மண்டலம் ${zone} யூரியா அளவு: 87 கிராம் (10 ச.மீ. பகுதிக்கு).`
+    ureaLine: (zone) => `மண்டலம் ${zone} யூரியா அளவு: 87 கிராம் (10 ச.மீ. பகுதிக்கு).`,
+    // TODO(Surashri): Tamil for the Live sensors screen. Fill in each null below with the
+    // Tamil words for the English key of the same name (in T.en). Until then English is shown.
+    // Keys written as functions in T.en must be functions here too, with the same inputs.
+    sens: null, liveTitle: null, liveIntro: null, liveDistance: null, liveWater: null, liveGps: null,
+    liveWet: null, liveDry: null, liveRaw: null, liveFix: null, liveSatellites: null, liveNoReading: null,
+    liveFresh: null, liveStale: null, liveAgeUnknown: null, liveAt: null, liveSecondsAgo: null,
+    liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
+    liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
+    liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
   }
 };
 
@@ -361,6 +425,7 @@ const NOTES = {
   // A function, so it shows the real dose (it said "300 L (82 min)" even for a 350 L dose).
   doses: () => `Shows the ${S.dose.litres} L water (${S.dose.mins} min) and ${S.dose.urea} g urea doses against KVK caps. Stop is one tap away while the valve is open.`,
   soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
+  sensors: 'Live sensors: GET /api/readings/latest every 5 s. Older than 30 s = Stale (grey); never sent = "No reading yet"; GPS shows fix and satellites only, never the position.',
   me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
   farms: 'FPO view: the one connected farm. Later one Raspberry Pi pod should serve 20–30 farms; approvals wait per farm.',
   queue: 'Offline SMS outbox and SQLite cloud_sync_queue persist when signal drops and flush on reconnect.',
@@ -432,6 +497,8 @@ function loadSavedState() {
 
 let S = loadSavedState() || cloneDefault();
 
+// Text in the chosen language. A key that is missing or null there (not translated yet)
+// falls back to English.
 const t = (k, ...args) => {
   const entry = (T[S.lang] || T.en)[k] || T.en[k];
   return typeof entry === 'function' ? entry(...args) : entry;
@@ -502,11 +569,39 @@ function describePiFlush(flushResult) {
     + (stillWaiting ? `, ${stillWaiting} still waiting` : '') + ' (counts from the Pi)';
 }
 
+// ---------------- Is the Pi answering? ONE check, used by the chip on every screen and by
+// the Live sensors screen, so the two can never disagree. Every request through api() counts:
+// any HTTP answer means the Pi is reachable; a network error or time-out means it is not.
+const PI_CONTACT_FRESH_SECONDS = 15;
+const piContact = {
+  pageStartedAt: Date.now(),
+  lastAnswerAt: null,       // Date.now() of the last answer from the Pi
+  lastFailureAt: null       // Date.now() of the last request that got no answer
+};
+
+// 'checking' (first request still waiting), 'live' (an answer in the last 15 s and no failure
+// since), or 'offline' (the last request failed, or nothing has answered for 15 s).
+function piContactState(nowMilliseconds = Date.now()) {
+  const freshMilliseconds = PI_CONTACT_FRESH_SECONDS * 1000;
+  const lastAnswerAt = piContact.lastAnswerAt;
+  const lastFailureAt = piContact.lastFailureAt;
+  if (lastFailureAt !== null && (lastAnswerAt === null || lastFailureAt > lastAnswerAt)) return 'offline';
+  if (lastAnswerAt !== null) return nowMilliseconds - lastAnswerAt <= freshMilliseconds ? 'live' : 'offline';
+  return nowMilliseconds - piContact.pageStartedAt <= freshMilliseconds ? 'checking' : 'offline';
+}
+
 async function api(path, opts = {}) {
-  const res = await fetch(API_BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    ...opts
-  });
+  let res;
+  try {
+    res = await fetch(API_BASE + path, {
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts
+    });
+  } catch (networkError) {
+    piContact.lastFailureAt = Date.now();     // no answer at all: Pi off, tunnel closed, or timed out
+    throw networkError;
+  }
+  piContact.lastAnswerAt = Date.now();        // even an HTTP error is an answer from the Pi
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detailText = Array.isArray(data.detail)
@@ -684,6 +779,8 @@ async function pollValveState() {
       if (valveCardElement) valveCardElement.innerHTML = valveCardInner();
     }
   } catch (error) {
+    // The Live sensors screen shows its own "Cannot reach the Pi" box: one message, not two.
+    if (S.role === 'Farmer' && S.tab === 'sensors') return;
     if (!valveContactLost) {
       valveContactLost = true;
       showBackendError('Talking to the Pi', error);
@@ -758,9 +855,199 @@ async function bootstrapBackend() {
   }
 }
 
+// ---------------- Live sensors screen
+// Readings are kept only in memory (never in the browser's saved copy), so an old number can
+// never come back after a reload and look live. They are cleared whenever the Pi cannot be reached.
+const LIVE_SENSORS_POLL_SECONDS = 5;
+const LIVE_READING_STALE_AFTER_SECONDS = 30;
+const LIVE_SENSORS_REQUEST_TIMEOUT_MILLISECONDS = 4000;
+const liveSensors = {
+  readings: null,             // the Pi's last answer, or null
+  demoValveSeconds: null,     // a number when the Pi is in demo mode
+  piReachable: null,          // null = not asked yet, then true or false
+  errorMessage: '',           // the Pi answered, but with an error
+  requestIsRunning: false
+};
+
+// GET with a time limit, so an unreachable Pi gives a clear message instead of waiting forever.
+async function getJsonWithTimeout(path) {
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(() => abortController.abort(), LIVE_SENSORS_REQUEST_TIMEOUT_MILLISECONDS);
+  try {
+    return await api(path, { signal: abortController.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function pollLiveSensors() {
+  if (S.role !== 'Farmer' || S.tab !== 'sensors' || liveSensors.requestIsRunning) return;
+  liveSensors.requestIsRunning = true;
+  try {
+    const [latestReadings, valveState] = await Promise.all([
+      getJsonWithTimeout('/api/readings/latest'),
+      getJsonWithTimeout('/api/valve/state')
+    ]);
+    liveSensors.readings = latestReadings;
+    liveSensors.demoValveSeconds = typeof valveState.demo_valve_seconds === 'number' ? valveState.demo_valve_seconds : null;
+    liveSensors.piReachable = true;
+    liveSensors.errorMessage = '';
+  } catch (error) {
+    // Never keep showing old numbers when the Pi did not answer.
+    liveSensors.readings = null;
+    liveSensors.demoValveSeconds = null;
+    if (typeof error.status === 'number') {
+      liveSensors.piReachable = true;          // it answered, but with an error
+      liveSensors.errorMessage = error.message;
+    } else {
+      liveSensors.piReachable = false;         // no answer at all (network error or timeout)
+      liveSensors.errorMessage = '';
+    }
+  } finally {
+    liveSensors.requestIsRunning = false;
+  }
+  const liveSensorsElement = document.getElementById('liveSensors');
+  if (liveSensorsElement) liveSensorsElement.innerHTML = liveSensorsInner();
+}
+
+// "10:00:05" from "2026-12-10T10:00:05+05:30": the Pi's own clock time, as the Pi wrote it.
+function clockTimeFromTimestamp(timestampText) {
+  const timeMatch = /T(\d{2}:\d{2}:\d{2})/.exec(String(timestampText || ''));
+  return timeMatch ? timeMatch[1] : '?';
+}
+
+function ageText(ageSeconds) {
+  if (ageSeconds < 120) return t('liveSecondsAgo', Math.max(0, ageSeconds));
+  if (ageSeconds < 7200) return t('liveMinutesAgo', Math.floor(ageSeconds / 60));
+  if (ageSeconds < 172800) return t('liveHoursAgo', Math.floor(ageSeconds / 3600));
+  return t('liveDaysAgo', Math.floor(ageSeconds / 86400));
+}
+
+// One sensor row: name, value (or "No reading yet"), the time it was read, and Live / Stale.
+function liveSensorRow(sensorLabel, reading, valueHtml) {
+  if (!reading || valueHtml === null) {
+    return `<div class="row live-row never"><div><div class="live-name">${sensorLabel}</div>`
+      + `<div class="live-value">${t('liveNoReading')}</div></div></div>`;
+  }
+  const ageSeconds = reading.age_seconds;
+  const ageIsKnown = typeof ageSeconds === 'number';
+  const isStale = !ageIsKnown || ageSeconds > LIVE_READING_STALE_AFTER_SECONDS;
+  const timeText = ageIsKnown
+    ? t('liveAt', clockTimeFromTimestamp(reading.timestamp), ageText(ageSeconds))
+    : `${clockTimeFromTimestamp(reading.timestamp)}`;
+  const freshnessTag = !ageIsKnown ? tag('in', t('liveAgeUnknown')) : isStale ? tag('in', t('liveStale')) : tag('ok', t('liveFresh'));
+  return `<div class="row live-row ${isStale ? 'stale' : ''}"><div><div class="live-name">${sensorLabel}</div>`
+    + `<div class="live-value">${valueHtml}</div><div class="live-time">${escapeHtml(timeText)}</div></div>${freshnessTag}</div>`;
+}
+
+// What the Pi really sent, or null when there is no value to show (never a made-up zero).
+function distanceValueHtml(reading) {
+  const distanceCentimetres = reading && reading.values ? reading.values.distance_centimetres : undefined;
+  return typeof distanceCentimetres === 'number' ? `${distanceCentimetres.toFixed(1)} cm` : null;
+}
+
+function waterValueHtml(reading) {
+  const rawValue = reading && reading.values ? reading.values.raw_value : undefined;
+  if (typeof rawValue !== 'number') return null;
+  const levelWord = reading.level === 'wet' ? t('liveWet') : reading.level === 'dry' ? t('liveDry') : '';
+  return (levelWord ? `${levelWord} · ` : '') + escapeHtml(t('liveRaw', rawValue));
+}
+
+function gpsValueHtml(reading) {
+  const gpsValues = reading && reading.values ? reading.values : null;
+  if (!gpsValues || typeof gpsValues.has_fix !== 'boolean') return null;
+  const satellitesInUse = typeof gpsValues.satellites_in_use === 'number' ? gpsValues.satellites_in_use : null;
+  const satellitesInView = typeof gpsValues.satellites_in_view === 'number' ? gpsValues.satellites_in_view : null;
+  const satellitesText = satellitesInUse === null ? '' : `<br><span style="font-size:14px">${escapeHtml(t('liveSatellites', satellitesInUse, satellitesInView))}</span>`;
+  return escapeHtml(t('liveFix', gpsValues.has_fix)) + satellitesText;
+}
+
+// The inside of the Live sensors card. Rebuilt every 5 s, so it holds no buttons.
+function liveSensorsInner() {
+  if (liveSensors.piReachable === null) {
+    return `<div class="row"><span>${t('liveAsking')}</span>${tag('in', '…')}</div>`;
+  }
+  // The same check as the chip at the top, so the box and the chip always agree.
+  if (liveSensors.piReachable === false || piContactState() === 'offline') {
+    const lastAnswerClockTime = piContact.lastAnswerAt === null
+      ? t('liveNoAnswerYet')
+      : new Date(piContact.lastAnswerAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="sms b" role="alert"><b>${t('liveUnreachable')}</b><br>${escapeHtml(t('liveUnreachableHelp', lastAnswerClockTime))}</div>`;
+  }
+  if (liveSensors.errorMessage) {
+    return `<div class="sms b" role="alert"><b>${escapeHtml(t('livePiError', liveSensors.errorMessage))}</b></div>`;
+  }
+  const readings = liveSensors.readings || {};
+  // Simulated rows are never sent by the Pi here; if one ever is, it is not shown as real.
+  const realReading = sensorName => (readings[sensorName] && readings[sensorName].simulated === false ? readings[sensorName] : null);
+  const distanceReading = realReading('hcsr04');
+  const waterReading = realReading('water_sensor');
+  const gpsReading = realReading('gps');
+  return (liveSensors.demoValveSeconds !== null
+    ? `<div class="row"><span>${escapeHtml(t('liveDemoNote', liveSensors.demoValveSeconds))}</span>${tag('wa', t('liveDemo'))}</div>`
+    : '')
+    + liveSensorRow(t('liveDistance'), distanceReading, distanceValueHtml(distanceReading))
+    + liveSensorRow(t('liveWater'), waterReading, waterValueHtml(waterReading))
+    + liveSensorRow(t('liveGps'), gpsReading, gpsValueHtml(gpsReading));
+}
+
+function liveSensorsScreen() {
+  return `<div class="card"><h3>${t('liveTitle')}</h3><div style="font-size:13px;color:#5B6753">${t('liveIntro')}</div>`
+    + `<div id="liveSensors" aria-live="polite">${liveSensorsInner()}</div>`
+    + `<div style="font-size:12px;color:#5B6753;margin-top:6px">${t('liveNoPosition')}</div></div>`
+    + `<button class="btn o" data-a="live_check">${t('liveCheckNow')}</button>`;
+}
+
+setInterval(pollLiveSensors, LIVE_SENSORS_POLL_SECONDS * 1000);
+
+// ---------------- The "Pi" chip
+const PI_HEALTH_CHECK_SECONDS = 5;
+const PI_HEALTH_CHECK_TIMEOUT_MILLISECONDS = 4000;
+
+// Every 5 s, on every screen: ask GET /health if nothing else has had an answer in that time.
+// It has a time limit, so a Pi that stops answering turns the chip red instead of leaving it waiting.
+async function checkPiHealthIfQuiet() {
+  if (piContact.lastAnswerAt !== null && Date.now() - piContact.lastAnswerAt < PI_HEALTH_CHECK_SECONDS * 1000) return;
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(() => abortController.abort(), PI_HEALTH_CHECK_TIMEOUT_MILLISECONDS);
+  try {
+    await api('/health', { signal: abortController.signal });
+  } catch (error) {
+    // already recorded by api(); the chip shows it
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function piContactChip() {
+  const contactState = piContactState();
+  // The page started without the Pi (demo data): say so, so "live" is not mistaken for live data.
+  const liveText = S.apiLive ? t('piChipLive') : t('piChipLiveReload');
+  const chipClass = { checking: '', live: 'g', offline: 'b' }[contactState];
+  const chipText = { checking: t('piChipChecking'), live: liveText, offline: t('piChipOffline') }[contactState];
+  return `<span id="piContactChip" class="${chipClass}" data-contact-state="${contactState}" role="status">${chipText}</span>`;
+}
+
+// Twice a second: redraw only the chip, and the Sensors box when the Pi's state changed,
+// so both turn red (and back to green) together without waiting for a full redraw.
+let lastShownPiContactState = null;
+function refreshPiContactDisplay() {
+  const contactState = piContactState();
+  const chipElement = document.getElementById('piContactChip');
+  if (chipElement) chipElement.outerHTML = piContactChip();
+  if (contactState !== lastShownPiContactState) {
+    lastShownPiContactState = contactState;
+    const liveSensorsElement = document.getElementById('liveSensors');
+    if (liveSensorsElement) liveSensorsElement.innerHTML = liveSensorsInner();
+  }
+}
+
+setInterval(checkPiHealthIfQuiet, PI_HEALTH_CHECK_SECONDS * 1000);
+setInterval(refreshPiContactDisplay, 500);
+
 const tag = (k, x) => `<span class="tag ${k}">${{ ok: '✓', wa: '!', ba: '✕', in: '•' }[k]} ${x || t(k)}</span>`;
 const ROLES = {
-  Farmer: [['home', 'h'], ['map', 'm'], ['doses', 'd'], ['soil', 's'], ['me', 'me']],
+  Farmer: [['home', 'h'], ['map', 'm'], ['doses', 'd'], ['sensors', 'sens'], ['soil', 's'], ['me', 'me']],
   FPO: [['farms', 'Farms'], ['queue', 'Queue'], ['pod', 'Pod'], ['me', 'Privacy']],
   KVK: [['review', 'Review'], ['caps', 'Caps'], ['audit', 'Audit'], ['trial', 'Trial']]
 };
@@ -788,7 +1075,7 @@ function chips() {
   const pendingTotal = Math.max(S.pend, S.outbox.length);
   return `<div class="chips">`
     + `<span class="${S.off ? 'w' : 'g'}">${S.off ? 'No signal: working offline' : 'Signal OK'}</span>`
-    + `<span class="${S.apiLive ? 'g' : ''}">${S.apiLive ? 'Pi API Live' : 'Standalone'}</span>`
+    + piContactChip()
     + `<span>Saved ${S.saved}</span>`
     + (pendingTotal ? `<span class="w">${pendingTotal} waiting to send</span>` : '')
     + `<span class="${hw.cls}">${hw.text}</span>`
@@ -943,6 +1230,8 @@ function farmer() {
         ? `<button class="btn d" data-a="stop">Stop valve now</button>`
         : `<button class="btn d" data-a="stop" disabled>Stop valve now (valve is closed)</button>`);
   }
+
+  if (tb === 'sensors') return liveSensorsScreen();
 
   if (tb === 'soil') {
     const soilHeading = S.soilLive && S.soilLive.demo_value
@@ -1134,6 +1423,12 @@ async function handleAction(d) {
   if (d.t) {
     S.tab = d.t;
     S.sh = '';
+    if (d.t === 'sensors') {
+      // Forget the last visit's readings (they may be minutes old), then ask at once.
+      liveSensors.readings = null;
+      liveSensors.piReachable = null;
+      pollLiveSensors();
+    }
   } else if (d.role) {
     S.role = d.role;
     S.tab = ROLES[d.role][0][0];
@@ -1480,6 +1775,8 @@ async function handleAction(d) {
       } else {
         S.soilLive = { demo_value: true, calibrated: { ph: 6.5, N: 210 }, maize_vetoed: true };
       }
+    } else if (a === 'live_check') {
+      await pollLiveSensors();
     } else if (a === 'exp') {
       S.toast = 'Your DPDP data export bundle is ready (demo).';
     } else if (a === 'del') {
@@ -1500,6 +1797,7 @@ document.addEventListener('click', e => {
 
 render();
 bootstrapBackend();
+pollLiveSensors();              // if the page opens on the Live sensors screen
 </script>
 </body>
 </html>
