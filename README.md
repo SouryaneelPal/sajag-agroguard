@@ -53,6 +53,7 @@ There is a full list in [docs/hardware_status.md](docs/hardware_status.md).
 
 ```
 raspberry_pi/
+  deploy/              systemd services: start the backend and logger at boot
   config.yaml          all pins, I2C addresses, serial ports and the log interval
   requirements.txt     Python packages
   setup_pi.sh          one-time Pi setup (I2C, serial, packages, venv)
@@ -74,6 +75,7 @@ docs/
   ci_cd.md             how the automatic checks and releases work
   setup_guide.md       flash the SD card, SSH from a Mac, flash the boards
   hardware_status.md   what we have and what we still need to buy
+  pi_autostart.md      start the backend and logger at boot (systemd)
 ```
 
 ## Quick start (on the Raspberry Pi)
@@ -115,6 +117,20 @@ See [docs/ci_cd.md](docs/ci_cd.md).
 
 Log files are saved in `raspberry_pi/logs/`. They are git-ignored, so field
 data never ends up on GitHub by accident.
+
+## Auto-start on the Pi
+
+To have the backend and the logger start by themselves at boot, and restart if they crash or
+freeze, install the systemd services once:
+
+```bash
+bash ~/sajag-agroguard/raspberry_pi/deploy/install_services.sh
+journalctl -u sajag-backend -f        # watch the backend's log
+```
+
+The backend then listens on 127.0.0.1 only, with the Uno valve and **demo mode on**.
+How to check it, read the logs, turn demo mode off and remove it all is in
+[docs/pi_autostart.md](docs/pi_autostart.md).
 
 ## Safety
 
