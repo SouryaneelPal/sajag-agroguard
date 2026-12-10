@@ -162,6 +162,37 @@ def test_second_dose_is_refused_while_one_is_running(tmp_path, monkeypatch):
     assert len(commands_sent(fake_port)) == 1                 # no second DOSE was sent
 
 
+def test_second_sms_1_while_running_is_refused_audited_and_answered(tmp_path, monkeypatch):
+    # Found in the UI test on the Pi (10 Dec 2026): the refusal was neither audited nor answered.
+    client, fake_port, _, dose_id = start_running_dose(tmp_path, monkeypatch)
+
+    second_reply = client.post("/api/sms/reply", json={"sender": "+910000000001", "text": "1", "dose_id": dose_id})
+
+    assert second_reply.status_code == 409 and second_reply.json()["detail"] == "dose is already running"
+    assert f"REFUSED approval of dose {dose_id}: it is already running" in audit_actions(client)
+    assert client.app.state.gateway.sent[-1][1] == "Sajag: not approved. dose is already running"
+    assert "Sent refusal SMS" in audit_actions(client)
+    assert commands_sent(fake_port) == [f"DOSE {FULL_VALVE_SECONDS_FOR_300_LITRES}"]   # valve untouched
+
+
+def test_valve_failure_via_sms_sends_only_the_valve_failure_sms(tmp_path, monkeypatch):
+    client, _, _ = make_app_with_fake_uno(tmp_path, monkeypatch, {})   # the Uno never answers
+    dose_id = propose_300_litres(client)
+
+    reply = client.post("/api/sms/reply", json={"sender": "+910000000001", "text": "1", "dose_id": dose_id})
+
+    assert reply.status_code == 502
+    sent_bodies = [body for _, body in client.app.state.gateway.sent]
+    assert len(sent_bodies) == 1 and "the valve did NOT open" in sent_bodies[0]
+
+
+def test_sms_audit_says_signal_returned_only_after_a_real_offline_period(tmp_path, monkeypatch):
+    client, _, _, _ = start_running_dose(tmp_path, monkeypatch)      # approved while online
+    actions = audit_actions(client)
+    assert "Sent approval SMS" in actions
+    assert not any("after signal returned" in action for action in actions)
+
+
 # ---------------- heartbeats and valve events
 def test_heartbeats_are_sent_while_running_and_stop_after_completion(tmp_path, monkeypatch):
     client, fake_port, fake_clock, dose_id = start_running_dose(tmp_path, monkeypatch)
@@ -215,7 +246,7 @@ def test_stop_sends_stop_and_reports_closed_after_the_uno_confirms(tmp_path, mon
 
     assert commands_sent(fake_port)[-1] == "STOP"
     assert stop_result["valve_closed_confirmed"] is True and stop_result["status"] == "stopped"
-    assert stop_result["valve_command"] == "closed (confirmed by the uno valve)"
+    assert stop_result["valve_command"] == "closed (confirmed by the Uno)"
     assert client.get("/api/valve/state").json()["valve"] == "closed"
     fake_clock.advance(3)
     client.app.state.valve.run_one_cycle()

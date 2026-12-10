@@ -253,8 +253,20 @@ def create_app(db_path=None, valve_service=None):
             flush_sync(conn, cloud_send)
         return audit_hash
 
-    def flush():
-        """Send queued SMS, then queued cloud items. Runs when signal returns.
+    def describe_sent_sms(sms_count, reason_for_sending):
+        """Audit text for SMS just sent. Only say "after signal returned" when it really did:
+        an approval made while online is simply "Sent approval SMS"."""
+        if reason_for_sending == "signal returned":
+            return f"Sent {sms_count} queued SMS after signal returned"
+        if reason_for_sending == "manual flush":
+            return f"Sent {sms_count} queued SMS (manual flush)"
+        if sms_count == 1:
+            return f"Sent {reason_for_sending} SMS"
+        return f"Sent {sms_count} SMS ({reason_for_sending} SMS and {sms_count - 1} queued earlier)"
+
+    def flush(reason_for_sending="signal returned"):
+        """Send queued SMS, then queued cloud items. Runs when signal returns, and right after
+        an approval or refusal while online (reason_for_sending says which, for the audit log).
 
         Returns the Pi's own counts so the UI can say "1 SMS sent, 2 items synced".
         Writing the "Sent N queued SMS" audit entry already uploads the queue (audited()
@@ -269,7 +281,7 @@ def create_app(db_path=None, valve_service=None):
             conn.execute("UPDATE sms_outbox SET status='SENT' WHERE id=?", (sms_id,))
         conn.commit()
         if rows:
-            audited("system", f"Sent {len(rows)} queued SMS after signal returned")
+            audited("system", describe_sent_sms(len(rows), reason_for_sending))
         last_flush_result = flush_sync(conn, cloud_send)
         lowest_id_to_check = min(pending_ids_before, default=newest_id_before + 1)
         items_uploaded = sum(
@@ -305,6 +317,9 @@ def create_app(db_path=None, valve_service=None):
             raise HTTPException(404, "dose not found")
         dose_status, zone, amount, unit, dose_kind = dose_row
         if dose_status != "proposed":
+            # Audited like every other refusal, so the log shows the attempt (e.g. a second
+            # SMS "1" while the dose is already running).
+            audited(who, f"REFUSED approval of dose {dose_id}: it is already {dose_status}")
             raise HTTPException(409, f"dose is already {dose_status}")
         # Every approval path (app button and SMS "Reply 1") comes through here, so this
         # one check covers both. Water doses use the water cap, urea doses the urea cap.
@@ -346,7 +361,7 @@ def create_app(db_path=None, valve_service=None):
             conn.commit()
             audited("valve", f"Valve did NOT open for dose {dose_id} ({valve_service.driver_name}): {valve_error}")
             if state["online"]:
-                flush()
+                flush("valve-failure")
             raise HTTPException(502, f"Approved, but the valve did NOT open: {valve_error}") from valve_error
         conn.execute("UPDATE doses SET status='running' WHERE id=?", (dose_id,))
         conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
@@ -356,7 +371,7 @@ def create_app(db_path=None, valve_service=None):
         audited("valve", f"Valve opened for dose {dose_id} ({valve_service.driver_name}): "
                          f"{valve_plan['seconds']} s{demo_note_text}")
         if state["online"]:
-            flush()
+            flush("approval")
         return {"status": "running", "sms": "sent" if state["online"] else "PENDING (offline)",
                 "valve": {"driver": valve_service.driver_name, **valve_plan, "valve_minutes": round(valve_minutes, 1),
                           "reply": dose_reply}}
@@ -481,7 +496,7 @@ def create_app(db_path=None, valve_service=None):
         conn.execute("UPDATE doses SET status='stopped' WHERE id=?", (dose_id,))
         conn.commit()
         if valve_closed_reply is not None:
-            valve_command = f"closed (confirmed by the {valve_service.driver_name} valve)"
+            valve_command = f"closed (confirmed by the {valve_service.driver_label})"
         else:
             valve_command = "not sent: this dose was not running on the valve"
         audited(stop_request.who, f"Stopped dose {dose_id}: {amount:.0f} {unit}, zone {zone} "
@@ -588,7 +603,18 @@ def create_app(db_path=None, valve_service=None):
         verdict = sms.interpret_reply(sms_reply.sender, sms_reply.text, whitelist_numbers)
         audited("sms", f"Reply '{sms_reply.text}' from {sms_reply.sender} -> {verdict}")
         if verdict == "approve":
-            return approve(sms_reply.dose_id, f"sms:{sms_reply.sender}")
+            try:
+                return approve(sms_reply.dose_id, f"sms:{sms_reply.sender}")
+            except HTTPException as refusal:
+                if refusal.status_code == 502:
+                    raise    # approved, but the valve failed: that SMS was already queued in approve()
+                # The farmer typed "1" and must not be left waiting: answer with the reason.
+                conn.execute("INSERT INTO sms_outbox(to_number,body) VALUES(?,?)",
+                             (sms_reply.sender, f"Sajag: not approved. {refusal.detail}"))
+                conn.commit()
+                if state["online"]:
+                    flush("refusal")
+                raise
         return {"result": verdict}
 
     # ---------------- Phase 0 soil modules
@@ -643,7 +669,7 @@ def create_app(db_path=None, valve_service=None):
     def sync_flush():
         if not state["online"]:
             return {"online": False, "sent": 0, "failed": 0, "note": "no signal; items stay queued"}
-        return {"online": True, **flush()}
+        return {"online": True, **flush("manual flush")}
 
     @app.get("/api/sync/queue")
     @one_request_at_a_time

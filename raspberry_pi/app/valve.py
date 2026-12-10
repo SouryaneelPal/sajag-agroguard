@@ -275,6 +275,11 @@ class ValveService:
     def available(self) -> bool:
         return self.valve_driver is not None
 
+    @property
+    def driver_label(self) -> str:
+        """How people should read the driver's name: "Uno" or "mock valve"."""
+        return "Uno" if self.driver_name == "uno" else f"{self.driver_name} valve"
+
     # ---------------- doses
     def start_dose(self, dose_id: int, valve_seconds: int, demo_note: str | None = None) -> dict:
         """Open the valve for one dose. Returns the driver's "accepted" reply.
@@ -298,7 +303,7 @@ class ValveService:
                 raise ValveError(self.last_error) from driver_error
             if dose_reply.get("result") != "accepted":
                 refusal_reason = dose_reply.get("reason", "no reason given")
-                self.last_error = f"the {self.driver_name} valve refused the dose: {refusal_reason}"
+                self.last_error = f"the {self.driver_label} refused the dose: {refusal_reason}"
                 raise ValveError(self.last_error)
             now = self.clock()
             self.open_dose_id = dose_id
@@ -328,7 +333,7 @@ class ValveService:
                                    f"{HEARTBEAT_TIMEOUT_SECONDS} s. Check the valve by hand.")
                 raise ValveError(self.last_error) from driver_error
             if stop_reply.get("result") != "closed":
-                self.last_error = (f"STOP not confirmed: the {self.driver_name} valve answered "
+                self.last_error = (f"STOP not confirmed: the {self.driver_label} answered "
                                    f"{stop_reply.get('reason', stop_reply)!r}. Heartbeats have stopped, so the "
                                    f"Uno closes the valve by itself within {HEARTBEAT_TIMEOUT_SECONDS} s.")
                 raise ValveError(self.last_error)
