@@ -151,6 +151,10 @@ h3 { font-size: 14px; margin: 0 0 6px; }
 .hero.wa .st { color: #B8720A; }
 .hero.ba .st { color: #B3261E; }
 .ln { font-size: 16.5px; margin: 6px 0; }
+/* The hero backgrounds stay light in dark mode too, so their text keeps fixed dark colours
+   (the theme's grey turns light in dark mode and was unreadable on the pink box). */
+.hero .ln { color: #17240F; }
+.hero .ln.mut { color: #3F4A38; }
 .card {
   background: #fff;
   border: 1.5px solid #E3DCCB;
@@ -354,7 +358,8 @@ const DEFAULT_ZONES = (() => {
 const NOTES = {
   home: 'Home shows ONE state and ONE action. If the dose exceeds the KVK cap, Approve is hard-blocked.',
   map: '24 zones from GET /api/field. Colour + word + number, never colour alone.',
-  doses: 'Shows both 300 L water (82 min) and 87 g urea doses against KVK caps. Stop is always one tap away.',
+  // A function, so it shows the real dose (it said "300 L (82 min)" even for a 350 L dose).
+  doses: () => `Shows the ${S.dose.litres} L water (${S.dose.mins} min) and ${S.dose.urea} g urea doses against KVK caps. Stop is one tap away while the valve is open.`,
   soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
   me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
   farms: 'FPO view: the one connected farm. Later one Raspberry Pi pod should serve 20–30 farms; approvals wait per farm.',
@@ -393,6 +398,9 @@ const DEFAULT_STATE = {
   saved: 'just now',
   toast: '',
   toastIsError: false,
+  // A green message that arrived while a red one was showing: shown UNDER the red box,
+  // so an error is never replaced before the farmer has seen it (cleared on any click).
+  extraNotice: '',
   fieldSimulated: false,
   apiLive: false,
   chainOk: true,
@@ -465,6 +473,18 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[character]);
+}
+
+// For messages that arrive without a click (the valve poll). A red box stays until the
+// farmer clicks: a later green message goes under it, a later red one is added to it.
+function showMessage(text, isError) {
+  if (S.toast && S.toastIsError) {
+    if (isError) S.toast = `${S.toast}\n${text}`;
+    else S.extraNotice = text;
+    return;
+  }
+  S.toast = text;
+  S.toastIsError = isError;
 }
 
 // Show the backend's own message on screen instead of hiding the error.
@@ -637,8 +657,7 @@ async function pollValveState() {
     S.valve = freshValveState;
     if (valveContactLost) {
       valveContactLost = false;
-      S.toast = 'Contact with the Pi is back.';
-      S.toastIsError = false;
+      showMessage('Contact with the Pi is back.', false);
     }
     const openOrClosedChanged = !previousValveState
       || previousValveState.valve !== freshValveState.valve
@@ -647,12 +666,11 @@ async function pollValveState() {
       && (!previousValveState || previousValveState.last_error !== freshValveState.last_error);
     if (openOrClosedChanged && previousValveState && previousValveState.valve === 'open' && freshValveState.valve === 'closed') {
       const closeReason = freshValveState.last_close_reason || 'no reason given';
-      S.toast = `Valve closed: ${closeReason} (reported by the ${freshValveState.driver === 'uno' ? 'Uno' : 'mock valve'}).`;
-      S.toastIsError = closeReason !== 'dose complete';
+      showMessage(`Valve closed: ${closeReason} (reported by the ${freshValveState.driver === 'uno' ? 'Uno' : 'mock valve'}).`,
+        closeReason !== 'dose complete' && closeReason !== 'stop command');
     }
     if (hasNewError) {
-      S.toast = `Valve: ${freshValveState.last_error}`;
-      S.toastIsError = true;
+      showMessage(`Valve: ${freshValveState.last_error}`, true);
     }
     if (openOrClosedChanged) {
       await reloadDoseAndValveFromPi();
@@ -750,14 +768,14 @@ const ROLES = {
 function hardwareBadge() {
   const vals = [S.mock.sms, S.mock.sens, S.mock.crawl];
   const mockCount = vals.filter(Boolean).length;
-  if (mockCount === 3) return { cls: 'w', text: 'Mock hardware' };
+  if (mockCount === 3) return { cls: 'w', text: 'Sensors: demo switches' };
   // This prototype cannot detect real devices, so "Real" always falls back to mock.
   // The badge is therefore never green.
-  if (mockCount === 0) return { cls: 'w', text: 'Real selected: not found, using mock' };
-  return { cls: 'w', text: 'Mixed: Real not found, using mock' };
+  if (mockCount === 0) return { cls: 'w', text: 'Sensors: real selected, not found (demo)' };
+  return { cls: 'w', text: 'Sensors: mixed, real not found (demo)' };
 }
 
-// Which valve the Pi is driving. Separate from the "Mock hardware" chip, which is about
+// Which valve the Pi is driving. Separate from the "Sensors: demo switches" chip, which is about
 // this page's own demo switches, so a real Uno valve is never hidden behind "Mock".
 function valveChip() {
   if (!S.apiLive || !S.valve) return '';
@@ -779,8 +797,10 @@ function chips() {
     + `</div>`;
 }
 
-function hero(k, l1, l2, btns) {
-  return `<div class="hero ${k}"><div class="st">${t(k)}</div><div class="ln">${l1}</div>`
+// title: optional heading instead of the colour's word ("All good" / "Keep watch" / "Act now"),
+// so a finished dose does not say "All good" while other zones still need water.
+function hero(k, l1, l2, btns, title) {
+  return `<div class="hero ${k}"><div class="st">${title || t(k)}</div><div class="ln">${l1}</div>`
     + (l2 ? `<div class="ln mut" style="font-size:14px">${l2}</div>` : '')
     + (btns || '') + `</div>`;
 }
@@ -825,23 +845,24 @@ function farmer() {
     let topCard = '';
     if (d === 'running') {
       topCard = hero('ok', `Valve open: zone ${S.dose.zone}, ${S.dose.litres} L approved.`,
-        'The Pi confirmed the valve opened. Time left is shown below.', stopButton);
+        'The Pi confirmed the valve opened. Time left is shown below.', stopButton, 'Watering now');
     } else if (d === 'completed') {
-      topCard = hero('ok', `Dose complete: zone ${S.dose.zone}, ${S.dose.litres} L.`,
-        'The valve closed by itself at the end of the dose, and the Pi logged it.', '');
+      topCard = hero('ok', `Zone ${S.dose.zone}: the valve run for the ${S.dose.litres} L dose has finished.`,
+        'The valve closed by itself at the end of its run, and the Pi logged it. Zones that still need water are listed below.',
+        '', 'Dose complete');
     } else if (d === 'valve failed') {
       topCard = hero('ba', 'The valve did NOT open.',
-        'Approved, but the valve refused or did not answer (see the message at the top and the audit log). No water was given.', '');
+        'Approved, but the valve refused or did not answer (see the message at the top and the audit log). No water was given.', '', 'Valve problem');
     } else if (d === 'stop not confirmed') {
       topCard = hero('ba', 'Stop NOT confirmed by the valve.',
-        'The Pi stopped sending heartbeats, so the Uno closes the valve by itself within 10 s. Check the valve by hand.', stopButton);
+        'The Pi stopped sending heartbeats, so the Uno closes the valve by itself within 10 s. Check the valve by hand.', stopButton, 'Valve problem');
     } else if (typeof d === 'string' && d.startsWith('aborted')) {
       const abortExplanation = d.includes('heartbeat lost')
         ? 'The Uno closed the valve because the Pi stopped sending heartbeats. The zone may still need water.'
         : d.includes('restarted')
           ? 'The Pi restarted during the dose; the Uno closes the valve when that happens.'
           : 'The valve closed before the dose finished.';
-      topCard = hero('ba', `Watering stopped early: ${escapeHtml(d)}.`, abortExplanation, '');
+      topCard = hero('ba', `Watering stopped early: ${escapeHtml(d)}.`, abortExplanation, '', 'Stopped early');
     } else if (done) {
       topCard = hero(
         'ok',
@@ -897,6 +918,8 @@ function farmer() {
   if (tb === 'doses') {
     const uOk = S.dose.urea <= S.caps.urea;
     const demoNote = demoShorteningNote();
+    // Stop is only offered while the valve may be open; otherwise it is greyed out.
+    const valveCanBeStopped = d === 'running' || d === 'stop not confirmed' || (!S.apiLive && d === 'approved');
     return valveCard() + `<div class="card"><h3>Zone ${S.dose.zone}: water dose</h3>`
       + `<div class="row"><span>Recommended amount</span><b>${S.dose.litres} L (${S.dose.mins} min)</b></div>`
       + `<div class="row"><span>KVK water limit</span><b>${S.caps.water} L</b></div>`
@@ -916,7 +939,9 @@ function farmer() {
       + `<button data-a="r2">Reply 2</button>`
       + `<button data-a="rx">Reply from unknown number</button>`
       + `</div></div>`
-      + `<button class="btn d" data-a="stop">Stop valve now</button>`;
+      + (valveCanBeStopped
+        ? `<button class="btn d" data-a="stop">Stop valve now</button>`
+        : `<button class="btn d" data-a="stop" disabled>Stop valve now (valve is closed)</button>`);
   }
 
   if (tb === 'soil') {
@@ -1081,9 +1106,12 @@ function render() {
   // The message (block, error or confirmation) goes FIRST in the scrolling area, so it is
   // always visible without scrolling. The area is rebuilt on every render, so it starts
   // at the top. role=alert / role=status makes screen readers read it out.
-  const messageCard = S.toast
-    ? `<div class="card" role="${S.toastIsError ? 'alert' : 'status'}" style="${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>`
-    : '';
+  const messageCard = (S.toast
+    ? `<div class="card" role="${S.toastIsError ? 'alert' : 'status'}" style="white-space:pre-line;${S.toastIsError ? 'background:#FBE3E0;border-color:#B3261E' : 'background:#E2F4E5;border-color:#1B7F3B'}"><b>${escapeHtml(S.toast)}</b></div>`
+    : '')
+    + (S.extraNotice
+      ? `<div class="card" role="status" style="background:#E2F4E5;border-color:#1B7F3B"><b>${escapeHtml(S.extraNotice)}</b></div>`
+      : '');
   ph.innerHTML = chips()
     + `<div class="scr">${messageCard}${view()}</div>`
     + `<div class="tabs">${nav}</div>`
@@ -1092,7 +1120,7 @@ function render() {
   $('#ctl').innerHTML = `<h3>Role</h3><div class="r">${['Farmer', 'FPO', 'KVK'].map(r => `<button class="${S.role === r ? 'on' : ''}" data-role="${r}">${r}</button>`).join('')}</div>`
     + `<h3>Signal</h3><div class="r"><button class="${!S.off ? 'on' : ''}" data-off="0">Online</button><button class="${S.off ? 'on' : ''}" data-off="1">No signal</button></div>`
     + `<h3>Resilience</h3><div class="r"><button data-x="crash">Simulate crash and restart</button><button data-x="reset">Reset demo</button></div>`
-    + `<div class="note"><b>This screen:</b> ${NOTES[S.tab] || ''}</div>`
+    + `<div class="note"><b>This screen:</b> ${typeof NOTES[S.tab] === 'function' ? NOTES[S.tab]() : (NOTES[S.tab] || '')}</div>`
     + `<div class="note">Principles: one action per screen, 56 px touch targets, colour + icon + word, offline Hindi/Tamil fonts, and crash-safe persistence.</div>`;
 
   document.body.dataset.l = S.lang;
@@ -1101,6 +1129,7 @@ function render() {
 async function handleAction(d) {
   S.toast = '';
   S.toastIsError = false;
+  S.extraNotice = '';
 
   if (d.t) {
     S.tab = d.t;
@@ -1273,6 +1302,12 @@ async function handleAction(d) {
             : await api(`/api/dose/${S.dose.id}/approve`, { method: 'POST', body: JSON.stringify({ who: 'farmer' }) });
         } catch (error) {
           showBackendError(viaSms ? 'SMS Reply 1' : 'Approve', error);
+          if (viaSms) {
+            // The farmer typed "1": show the Pi's SMS answer under it (same text the Pi sends).
+            S.sms.push({ f: 0, b: true, t: error.status === 502
+              ? `Sajag: approved ${S.dose.litres} L for zone ${S.dose.zone}, but the valve did NOT open. Check the pod.`
+              : `Sajag: not approved. ${error.message}` });
+          }
           await reloadDoseAndValveFromPi();       // e.g. "valve failed": the Pi decides the status
         }
         if (approvalResponse && approvalResponse.status === 'running') {
