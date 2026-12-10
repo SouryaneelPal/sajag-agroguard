@@ -100,6 +100,14 @@ Run one test at a time (Ctrl+C stops it):
 | Arduino Uno water sensor | `python tests/test_uno_serial_bridge.py` |
 | Placeholders (works without hardware) | `python tests/test_placeholders.py` |
 | All sensors to CSV | `python data_logger.py` (or `--once`, or `--interval 10`) |
+| Backend + UI, mock valve (default) | `uvicorn app.main:app` then open `/ui/ui-prototype.html` |
+| Backend + UI, Uno valve (LED on pin 13) | `SAJAG_VALVE=uno uvicorn app.main:app` (add `SAJAG_DEMO_MODE=1` for 10 s demo runs) |
+
+With `SAJAG_VALVE=uno`, approving a dose in the UI sends `DOSE` to the Uno and the backend
+owns the Uno's serial port: it keeps sending `HEARTBEAT` while the valve is open and saves
+the Uno's water readings itself. Start `data_logger.py` with the same `SAJAG_VALVE=uno`
+so it skips the Uno. `SAJAG_VALVE=uno` opens a real valve from an API with no login yet
+(see the TODO(security) list in `app/main.py`): bench testing only, never on a farm.
 
 On a laptop (no hardware needed) you can run the automatic checks the same way CI does:
 `pip install -r raspberry_pi/requirements-dev.txt`, then `ruff check raspberry_pi` and `pytest`.
