@@ -292,7 +292,7 @@ const T = {
     a1: (zone, l) => `Zone ${zone} is thirsty. Give about ${l} litres.`,
     a2: (min) => `The valve will run about ${min} minutes.`,
     capBlk: (l, cap) => `Blocked: ${l} L exceeds KVK cap of ${cap} L.`,
-    smsPrev: (zone, l, min) => `Sajag: Zone ${zone} likely thirsty (78% sure). Apx ${l} L (${min} min). Reply 1 to approve, 2 for KVK check.`,
+    smsPrev: (zone, l, min) => `Sajag: Zone ${zone} likely thirsty. Apx ${l} L (${min} min). Reply 1 to approve, 2 for KVK check.`,
     smsPend: 'PENDING (offline): Reply 1 queued in outbox; will send when signal returns.',
     smsSent: (l, min) => `Sajag: Approved ${l} L. Valve opens now for about ${min} min.`,
     smsCapBlk: (l, cap) => `Blocked: ${l} L exceeds KVK limit of ${cap} L. Ask KVK to lower dose.`,
@@ -307,7 +307,7 @@ const T = {
     a1: (zone, l) => `ज़ोन ${zone} को पानी चाहिए। लगभग ${l} लीटर दें।`,
     a2: (min) => `वाल्व लगभग ${min} मिनट चलेगा।`,
     capBlk: (l, cap) => `रोका गया: ${l} लीटर, KVK सीमा ${cap} लीटर से अधिक है।`,
-    smsPrev: (zone, l, min) => `सजग: ज़ोन ${zone} में नमी कम है (78% निश्चित)। लगभग ${l} ली. (${min} मिनट)। मंज़ूरी के लिए 1, KVK जांच के लिए 2 भेजें।`,
+    smsPrev: (zone, l, min) => `सजग: ज़ोन ${zone} में नमी कम है। लगभग ${l} ली. (${min} मिनट)। मंज़ूरी के लिए 1, KVK जांच के लिए 2 भेजें।`,
     smsPend: 'लंबित (ऑफ़लाइन): उत्तर 1 आउटबॉक्स में सुरक्षित है; नेटवर्क आते ही भेजा जाएगा।',
     smsSent: (l, min) => `सजग: ${l} लीटर मंज़ूर। वाल्व अब लगभग ${min} मिनट के लिए खुलेगा।`,
     smsCapBlk: (l, cap) => `रोका गया: ${l} लीटर की खुराक KVK सीमा (${cap} ली.) से ज़्यादा है।`,
@@ -322,7 +322,7 @@ const T = {
     a1: (zone, l) => `மண்டலம் ${zone}-க்கு தண்ணீர் தேவை. சுமார் ${l} லிட்டர் கொடுங்கள்.`,
     a2: (min) => `வால்வு சுமார் ${min} நிமிடங்கள் இயங்கும்.`,
     capBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி., KVK வரம்பு ${cap} லி.-ஐ விட அதிகம்.`,
-    smsPrev: (zone, l, min) => `சஜக்: மண்டலம் ${zone}-க்கு நீர் தேவை (78% உறுதி). சுமார் ${l} லி. (${min} நிமிடம்). ஒப்புதலுக்கு 1, KVK ஆய்வுக்கு 2 அனுப்பவும்.`,
+    smsPrev: (zone, l, min) => `சஜக்: மண்டலம் ${zone}-க்கு நீர் தேவை. சுமார் ${l} லி. (${min} நிமிடம்). ஒப்புதலுக்கு 1, KVK ஆய்வுக்கு 2 அனுப்பவும்.`,
     smsPend: 'நிலுவையில் (ஆஃப்லைன்): பதில் 1 வரிசையில் உள்ளது; சிக்னல் வந்ததும் அனுப்பப்படும்.',
     smsSent: (l, min) => `சஜக்: ${l} லிட்டர் ஒப்புதல் அளிக்கப்பட்டது. வால்வு ${min} நிமிடங்கள் இயங்கும்.`,
     smsCapBlk: (l, cap) => `தடுக்கப்பட்டது: ${l} லி. அளவு KVK வரம்பு (${cap} லி.)-ஐ விட அதிகம்.`,
@@ -357,7 +357,7 @@ const NOTES = {
   doses: 'Shows both 300 L water (82 min) and 87 g urea doses against KVK caps. Stop is always one tap away.',
   soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
   me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
-  farms: 'FPO view: one Raspberry Pi pod serves 20–30 farms; approvals wait per farm.',
+  farms: 'FPO view: the one connected farm. Later one Raspberry Pi pod should serve 20–30 farms; approvals wait per farm.',
   queue: 'Offline SMS outbox and SQLite cloud_sync_queue persist when signal drops and flush on reconnect.',
   pod: 'Hardware swap: Mock or Real per device. Mixed states clearly show Mixed (Real + Mock) + per-sensor fallback badges.',
   review: 'KVK reviews the waiting dose and can lower it to 250 L, immediately syncing the Farmer card and SMS preview.',
@@ -404,17 +404,23 @@ function cloneDefault() {
     : JSON.parse(JSON.stringify(DEFAULT_STATE));
 }
 
-let S = cloneDefault();
-try {
-  const raw = localStorage.getItem('sajag_v2');
-  if (raw) {
-    const parsed = JSON.parse(raw);
-    S = Object.assign(cloneDefault(), parsed);
+// Read the copy of the app state saved in this browser (localStorage), or null if
+// there is none. Used at start-up and by "Simulate crash and restart".
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem('sajag_v2');
+    if (!raw) return null;
+    const savedState = Object.assign(cloneDefault(), JSON.parse(raw));
     // State saved by an older version of this page has no dose zone or field moisture.
-    if (typeof S.dose.zone !== 'number') S.dose.zone = DEFAULT_STATE.dose.zone;
-    if (!Array.isArray(S.fieldMoisture)) S.fieldMoisture = [];
+    if (typeof savedState.dose.zone !== 'number') savedState.dose.zone = DEFAULT_STATE.dose.zone;
+    if (!Array.isArray(savedState.fieldMoisture)) savedState.fieldMoisture = [];
+    return savedState;
+  } catch (e) {
+    return null;            // saved state unreadable or storage unavailable: start from defaults
   }
-} catch (e) { /* saved state unreadable or storage unavailable: start from defaults */ }
+}
+
+let S = loadSavedState() || cloneDefault();
 
 const t = (k, ...args) => {
   const entry = (T[S.lang] || T.en)[k] || T.en[k];
@@ -605,8 +611,10 @@ function hardwareBadge() {
   const vals = [S.mock.sms, S.mock.sens, S.mock.crawl];
   const mockCount = vals.filter(Boolean).length;
   if (mockCount === 3) return { cls: 'w', text: 'Mock hardware' };
-  if (mockCount === 0) return { cls: 'g', text: 'Real hardware (fallback)' };
-  return { cls: 'w', text: 'Mixed (Real + Mock)' };
+  // This prototype cannot detect real devices, so "Real" always falls back to mock.
+  // The badge is therefore never green.
+  if (mockCount === 0) return { cls: 'w', text: 'Real selected: not found, using mock' };
+  return { cls: 'w', text: 'Mixed: Real not found, using mock' };
 }
 
 function chips() {
@@ -634,14 +642,12 @@ function isWaterBlocked() {
 
 function safety() {
   const withinCap = !isWaterBlocked();
-  const checks = [
-    ['Two senses agree (heat + soil)', true],
-    ['Confidence 78% (needs 60% or more)', true],
-    [`${S.dose.litres} L is within KVK limit of ${S.caps.water} L`, withinCap],
-    ['Your number (+910000000001) is on whitelist', true]
-  ];
+  // Only the cap check is a real check today (the Pi checks it again on approve).
+  // The others are planned; they are shown as "not built yet", never as "Pass".
   return `<div class="card"><h3>Safety checks</h3>`
-    + checks.map(c => `<div class="row"><span>${c[0]}</span>${tag(c[1] ? 'ok' : 'ba', c[1] ? 'Pass' : 'Blocked')}</div>`).join('')
+    + `<div class="row"><span>${S.dose.litres} L is within KVK limit of ${S.caps.water} L (the Pi checks this again)</span>${tag(withinCap ? 'ok' : 'ba', withinCap ? 'Pass' : 'Blocked')}</div>`
+    + `<div class="row"><span>Reply number on the farm whitelist</span>${tag('in', 'Pi checks SMS replies')}</div>`
+    + `<div class="row"><span>Heat + soil agreement and confidence score</span>${tag('in', 'Not built yet (demo)')}</div>`
     + `</div>`;
 }
 
@@ -736,8 +742,10 @@ function farmer() {
     const liveInfo = S.soilLive
       ? `<div class="card" style="background:#E2F4E5;border-color:#1B7F3B"><h3>${soilHeading}</h3><div class="mono">${escapeHtml(JSON.stringify(S.soilLive))}</div></div>`
       : '';
-    return hero('wa', t('soilHero1'), t('soilHero2'), '')
-      + `<div class="card"><h3>Salinity-Veto Crop Ranking (pH 6.5, EC 2.0 dS/m)</h3>`
+    // No soil probe is connected yet, so this advice and ranking are fixed example values.
+    return `<div class="card">${tag('in', 'Example values (demo): no soil probe connected yet')}</div>`
+      + hero('wa', t('soilHero1'), t('soilHero2'), '')
+      + `<div class="card"><h3>Example crop ranking (demo values: pH 6.5, EC 2.0 dS/m)</h3>`
       + `<div class="row"><span>Maize (salt limit 1.7 dS/m)</span>${tag('ba', 'Vetoed (0.00)')}</div>`
       + `<div class="row"><span>Cotton (salt tolerant)</span>${tag('ok', 'Suits (1.00)')}</div>`
       + `<div class="row"><span>Groundnut (pH 6.1, EC 0.5)</span>${tag('ok', 'Suits')}</div>`
@@ -770,9 +778,14 @@ function me() {
 function fpo() {
   const tb = S.tab;
   if (tb === 'farms') {
-    return [['Ramesh (Plot 3)', 'ba', `1 approval waiting (${S.dose.litres} L)`], ['Lakshmi (Plot 1)', 'wa', '2 zones to watch'], ['Anand (Plot 7)', 'ok', 'All good'], ['Meena (Plot 2)', 'ok', 'All good']]
-      .map(f => `<div class="card"><div class="row"><b>${f[0]}</b>${tag(f[1])}</div><div class="mut">${f[2]}</div></div>`).join('')
-      + `<p class="mut">One pod serves 20–30 farms. Showing 4.</p>`;
+    // Only one farm (this pod's demo farm) exists. No made-up farmer names.
+    const { actNowZoneNumbers, watchZoneCount } = fieldSummary();
+    const farmStatus = S.dose.st === 'proposed' ? 'ba' : actNowZoneNumbers.length ? 'wa' : 'ok';
+    const farmLine = S.dose.st === 'proposed'
+      ? `1 approval waiting (Zone ${S.dose.zone}, ${S.dose.litres} L). ${actNowZoneNumbers.length} dry zones, ${watchZoneCount} to watch.`
+      : `${actNowZoneNumbers.length} dry zones, ${watchZoneCount} to watch. No approval waiting.`;
+    return `<div class="card"><div class="row"><b>This pod's farm${S.fieldSimulated ? ' (simulated field)' : ''}</b>${tag(farmStatus)}</div><div class="mut">${farmLine}</div></div>`
+      + `<p class="mut">Only one farm is connected in this prototype. A pod is planned to serve 20–30 farms.</p>`;
   }
   if (tb === 'queue') {
     const items = S.outbox;
@@ -790,7 +803,7 @@ function fpo() {
   if (tb === 'pod') {
     const hw = hardwareBadge();
     return `<div class="card"><h3>Overall hardware mode</h3>`
-      + `<div class="row"><span>Pod status</span>${tag(hw.cls === 'g' ? 'ok' : 'wa', hw.text)}</div></div>`
+      + `<div class="row"><span>Pod status</span>${tag('wa', hw.text)}</div></div>`
       + `<div class="card"><h3>Hardware (swap any time)</h3>`
       + [['sms', 'SMS modem', 'Real: A7670C / SIM7600'], ['sens', 'Sensors', 'Real: camera, e-nose, mic, probe'], ['crawl', 'Furrow Crawler', 'Real: ESP32 serial']].map(h => {
         const isMock = Boolean(S.mock[h[0]]);
@@ -800,8 +813,7 @@ function fpo() {
           + `<div class="tg"><button class="${isMock ? 'on' : ''}" data-m="${h[0]}">Mock</button><button class="${!isMock ? 'on' : ''}" data-m2="${h[0]}">Real</button></div></div>`;
       }).join('')
       + `</div><div class="card"><h3>Pod health</h3>`
-      + `<div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used (demo value)</b></div>`
-      + `<div class="row"><span>Watchdog</span>${tag('ok', 'Running')}</div></div>`;
+      + `<div class="row"><span>Memory (8 GB Pi 4)</span><b>1.6 GB used (demo value)</b></div></div>`;
   }
   return me();
 }
@@ -812,7 +824,7 @@ function kvk() {
     const blocked = isWaterBlocked();
     return `<div class="card"><h3>Waiting for KVK check</h3>`
       + `<div class="row"><span>Zone ${S.dose.zone}: water</span>${tag(blocked ? 'ba' : 'wa', blocked ? 'Exceeds cap' : '1 case')}</div>`
-      + `<p>Current dose: <b>${S.dose.litres} L (${S.dose.mins} min)</b>. Hard limit: <b>${S.caps.water} L</b>. Heat and soil agree (78% sure).</p>`
+      + `<p>Current dose: <b>${S.dose.litres} L (${S.dose.mins} min)</b>. Hard limit: <b>${S.caps.water} L</b>. Based on the zone's soil moisture only (heat sensing not built yet).</p>`
       + `<button class="btn" data-a="kok" ${blocked ? 'disabled' : ''}>Agree with ${S.dose.litres} L dose (demo, not saved on the Pi)</button>`
       + `<button class="btn o" data-a="klow" ${S.dose.litres <= 250 ? 'disabled' : ''}>Lower dose to 250 L (68 min)</button>`
       + `</div><div class="card mut">Lowering a dose immediately updates the Farmer screen and SMS preview. You can never raise a dose past the cap.</div>`;
@@ -977,9 +989,13 @@ async function handleAction(d) {
     S.q = S.q || {};
     S.q[d.q[0]] = +d.q[1];
   } else if (d.x === 'crash') {
-    const snap = JSON.stringify(S);
-    S = Object.assign(cloneDefault(), JSON.parse(snap));
-    S.toast = 'App restarted. Everything recovered from local storage.';
+    // Throw away everything in memory and rebuild it ONLY from the copy saved in this
+    // browser, the same way the page starts after a real crash.
+    const recoveredState = loadSavedState();
+    S = recoveredState || cloneDefault();
+    S.toast = recoveredState
+      ? 'App restarted. Everything was reloaded from the copy saved in this browser.'
+      : 'App restarted. No saved copy was found in this browser, so it started fresh.';
   } else if (d.x === 'reset') {
     const wasApiLive = S.apiLive;
     let backendResetDoseId = null;
