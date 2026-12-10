@@ -215,7 +215,15 @@ def create_app(db_path=None):
         return audit_hash
 
     def flush():
-        """Send queued SMS, then queued cloud items. Runs when signal returns."""
+        """Send queued SMS, then queued cloud items. Runs when signal returns.
+
+        Returns the Pi's own counts so the UI can say "1 SMS sent, 2 items synced".
+        Writing the "Sent N queued SMS" audit entry already uploads the queue (audited()
+        flushes when online), so "sent" counts every item uploaded during this whole call,
+        not only the ones the last flush_sync() happened to send."""
+        pending_ids_before = {queue_row[0] for queue_row in
+                              conn.execute("SELECT id FROM cloud_sync_queue WHERE status='PENDING'")}
+        newest_id_before = conn.execute("SELECT COALESCE(MAX(id), 0) FROM cloud_sync_queue").fetchone()[0]
         rows = conn.execute("SELECT id,to_number,body FROM sms_outbox WHERE status='PENDING'").fetchall()
         for sms_id, to_number, body in rows:
             gateway.send(to_number, body)
@@ -223,7 +231,15 @@ def create_app(db_path=None):
         conn.commit()
         if rows:
             audited("system", f"Sent {len(rows)} queued SMS after signal returned")
-        return flush_sync(conn, cloud_send)
+        last_flush_result = flush_sync(conn, cloud_send)
+        lowest_id_to_check = min(pending_ids_before, default=newest_id_before + 1)
+        items_uploaded = sum(
+            1 for (queue_item_id,) in conn.execute(
+                "SELECT id FROM cloud_sync_queue WHERE status='DONE' AND id >= ?", (lowest_id_to_check,))
+            if queue_item_id in pending_ids_before or queue_item_id > newest_id_before)
+        still_waiting = conn.execute("SELECT COUNT(*) FROM cloud_sync_queue WHERE status='PENDING'").fetchone()[0]
+        return {"sms_sent": len(rows), "sent": items_uploaded, "failed": last_flush_result["failed"],
+                "still_waiting": still_waiting}
 
     def active_cap_for(dose_kind):
         """The cap that applies to a dose kind ("water" or "urea"). An unknown kind gets
@@ -231,6 +247,18 @@ def create_app(db_path=None):
         if dose_kind not in cap_maximums:
             return None
         return min(state[f"{dose_kind}_cap"], cap_maximums[dose_kind])
+
+    def propose_water_dose(zone, now_pct):
+        """Work out a water dose from the zone's soil moisture, keep it under the active cap,
+        save it as "proposed" and audit it. Used by POST /api/dose/propose and the demo reset."""
+        litres = dosing.water_litres(30, now_pct, 0.30, 10)
+        final, capped = dosing.enforce_cap(litres, state["water_cap"])
+        cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
+                              (zone, "water", final, "L", state["water_cap"], int(capped)))
+        conn.commit()
+        audited("system", f"Proposed {final:.0f} L water, zone {zone}" + (" (capped)" if capped else ""))
+        return {"dose_id": cursor.lastrowid, "zone": zone, "litres": round(final, 1), "capped": capped,
+                "cap": state["water_cap"], "valve_minutes": round(dosing.valve_minutes(final, 55, 4), 1)}
 
     def approve(dose_id, who):
         dose_row = conn.execute("SELECT status,zone,amount,unit,kind FROM doses WHERE id=?", (dose_id,)).fetchone()
@@ -292,15 +320,7 @@ def create_app(db_path=None):
     # is connected (see the TODO at the top of create_app).
     @app.post("/api/dose/propose")
     @one_request_at_a_time
-    def propose(proposal: Propose):
-        litres = dosing.water_litres(30, proposal.now_pct, 0.30, 10)
-        final, capped = dosing.enforce_cap(litres, state["water_cap"])
-        cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
-                              (proposal.zone, "water", final, "L", state["water_cap"], int(capped)))
-        conn.commit()
-        audited("system", f"Proposed {final:.0f} L water, zone {proposal.zone}" + (" (capped)" if capped else ""))
-        return {"dose_id": cursor.lastrowid, "litres": round(final, 1), "capped": capped,
-                "cap": state["water_cap"], "valve_minutes": round(dosing.valve_minutes(final, 55, 4), 1)}
+    def propose(proposal: Propose): return propose_water_dose(proposal.zone, proposal.now_pct)
 
     @app.post("/api/dose/{dose_id}/approve")
     @one_request_at_a_time
@@ -393,11 +413,12 @@ def create_app(db_path=None):
         conn.execute("DELETE FROM sms_outbox")
         conn.execute("DELETE FROM cloud_sync_queue")
         cloud.clear()
-        cursor = conn.execute("INSERT INTO doses(zone,kind,amount,unit,cap,was_capped) VALUES(?,?,?,?,?,?)",
-                              (7, "water", 300.0, "L", cap_maximums["water"], 0))
         conn.commit()
         audited("system", "Demo state reset (demo mode): doses, unsent SMS and sync queue cleared")
-        return {"ok": True, "dose_id": cursor.lastrowid}
+        # Start again from the same field data the Map shows: propose water for the driest zone.
+        driest_zone = min(simulator.make_field(), key=lambda zone_data: zone_data["moisture_pct"])
+        fresh_dose = propose_water_dose(driest_zone["zone"], driest_zone["moisture_pct"])
+        return {"ok": True, "dose_id": fresh_dose["dose_id"], "zone": fresh_dose["zone"]}
 
     @app.post("/api/sms/reply")
     @one_request_at_a_time

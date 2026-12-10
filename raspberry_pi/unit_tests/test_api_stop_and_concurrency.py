@@ -71,3 +71,17 @@ def test_many_parallel_requests_never_fail(tmp_path):
     proposed_count = database_connection.execute("SELECT COUNT(*) FROM doses").fetchone()[0]
     assert proposed_count == 100                       # every write landed exactly once
 
+
+def test_signal_return_reports_the_pis_own_sms_and_sync_counts(tmp_path):
+    client = make_client(tmp_path)
+    dose_id = client.post("/api/dose/propose", json={"zone": 7, "now_pct": 20}).json()["dose_id"]
+    client.post("/api/signal", json={"online": False})
+    client.post(f"/api/dose/{dose_id}/approve", json={"who": "farmer"})
+    waiting_items = client.get("/api/sync/queue").json()["pending"]
+
+    back_online = client.post("/api/signal", json={"online": True}).json()
+
+    assert back_online["sms_sent"] == 1                # exactly one SMS was waiting
+    # Every waiting cloud item went out, plus the new "Sent 1 queued SMS" audit entry.
+    assert back_online["sent"] == waiting_items + 1
+    assert back_online["failed"] == 0 and back_online["still_waiting"] == 0
