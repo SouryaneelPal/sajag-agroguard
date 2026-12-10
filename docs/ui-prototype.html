@@ -433,7 +433,11 @@ function save() {
   S.saved = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+// Browser-side audit entries are only for standalone demo mode. With the Pi connected,
+// the audit list on screen is the Pi's own log, so nothing is added here (a browser-only
+// entry would look logged and then vanish at the next refresh).
 function log(who, act) {
+  if (S.apiLive) return;
   const prev = S.aud.length ? S.aud[S.aud.length - 1].h : '00000000';
   const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   S.aud.push({ t: ts, who, act, p: prev, h: H(prev + ts + who + act) });
@@ -760,7 +764,7 @@ function me() {
     + [['kvk', 'Share with KVK expert'], ['fpo', 'Share with my FPO'], ['sh', 'Share anonymised data for village alerts']].map(x => `<div class="row"><span>${x[1]}</span><button class="tg" style="border:0;background:none" data-c="${x[0]}">${tag(c[x[0]] ? 'ok' : 'in', c[x[0]] ? 'On' : 'Off')}</button></div>`).join('')
     + `<button class="btn o" data-a="exp">Download my data</button>`
     + `<button class="btn o" data-a="del">Ask to delete my data</button>`
-    + `<p class="mut" style="font-size:12px">Consent is saved with a time stamp. Turning a switch off is logged immediately.</p></div>`;
+    + `<p class="mut" style="font-size:12px">These switches are saved in this browser only (demo, not saved on the Pi). They do not yet change what the Pi shares.</p></div>`;
 }
 
 function fpo() {
@@ -809,7 +813,7 @@ function kvk() {
     return `<div class="card"><h3>Waiting for KVK check</h3>`
       + `<div class="row"><span>Zone ${S.dose.zone}: water</span>${tag(blocked ? 'ba' : 'wa', blocked ? 'Exceeds cap' : '1 case')}</div>`
       + `<p>Current dose: <b>${S.dose.litres} L (${S.dose.mins} min)</b>. Hard limit: <b>${S.caps.water} L</b>. Heat and soil agree (78% sure).</p>`
-      + `<button class="btn" data-a="kok" ${blocked ? 'disabled' : ''}>Agree with ${S.dose.litres} L dose</button>`
+      + `<button class="btn" data-a="kok" ${blocked ? 'disabled' : ''}>Agree with ${S.dose.litres} L dose (demo, not saved on the Pi)</button>`
       + `<button class="btn o" data-a="klow" ${S.dose.litres <= 250 ? 'disabled' : ''}>Lower dose to 250 L (68 min)</button>`
       + `</div><div class="card mut">Lowering a dose immediately updates the Farmer screen and SMS preview. You can never raise a dose past the cap.</div>`;
   }
@@ -828,7 +832,7 @@ function kvk() {
   }
   const scoredCount = Object.keys(S.pots).filter(k => Array.isArray(S.pots[k]) && S.pots[k].length > 0).length;
   return `<div class="card"><h3>Blinded pot trial: daily scoring</h3>`
-    + `<div class="mut">Today: ${scoredCount} of 40 scored. Entries are saved in this browser (demo) with timestamps; new entries append without overwriting.</div></div>`
+    + `<div class="mut">Today: ${scoredCount} of 40 scored. Entries are saved in this browser only (demo, not saved on the Pi) with timestamps; new entries append without overwriting.</div></div>`
     + `<div class="pots">`
     + Array.from({ length: 40 }, (_, i) => {
       const code = 'P' + (i + 1);
@@ -860,14 +864,14 @@ function sheet() {
       ['Marks or holes', 'None', 'Yes']
     ];
     return `<div class="sheet"><div class="b"><h3 style="font-size:18px">Pot ${S.potSel}: blinded observation</h3>`
-      + `<p class="mut">Group names and pod outputs are hidden. Entries are saved in this browser (demo); new saves append with a timestamp.</p>`
+      + `<p class="mut">Group names and pod outputs are hidden. Entries are saved in this browser only (demo, not saved on the Pi); new saves append with a timestamp.</p>`
       + (history.length
         ? `<h3>Saved entries in this browser (demo) (${history.length})</h3>`
           + history.map((ent, idx) => `<div class="locked-entry"><b>#${idx + 1} [${ent.ts}]</b> — Leaf: ${ent.leaf}, Water: ${ent.water}, Marks: ${ent.marks}</div>`).join('')
         : '')
       + `<h3>${history.length ? 'Append new timestamped observation' : 'Record initial observation'}</h3>`
       + questions.map((q, i) => `<h3>${q[0]}</h3><div class="tg">${[q[1], q[2]].map((o, j) => `<button data-q="${i}${j}" class="${(S.q || {})[i] === j ? 'on' : ''}">${o}</button>`).join('')}</div>`).join('')
-      + `<button class="btn" data-a="psave">${history.length ? 'Append entry (saved in this browser, demo)' : 'Save score (in this browser, demo)'}</button>`
+      + `<button class="btn" data-a="psave">${history.length ? 'Append entry (this browser only, demo)' : 'Save score (this browser only, demo)'}</button>`
       + `<button class="btn o" data-a="x">Close</button></div></div>`;
   }
   return '';
@@ -939,6 +943,7 @@ async function handleAction(d) {
   } else if (d.c) {
     S.cons[d.c] = S.cons[d.c] ? 0 : 1;
     log('farmer', 'Consent ' + d.c + (S.cons[d.c] ? ' on' : ' off'));
+    S.toast = `Consent switch changed in this browser only (demo, not saved on the Pi).`;
   } else if (d.m) {
     S.mock[d.m] = 1;
     log('system', `Switched ${d.m} driver to Mock`);
@@ -1105,9 +1110,9 @@ async function handleAction(d) {
         S.toast = 'Valve closed (demo, backend not connected).';
       }
     } else if (a === 'kvk' || a === 'r2') {
-      S.sms.push({ f: 1, t: '2' }, { f: 0, t: 'Sent to KVK for a check.' });
+      S.sms.push({ f: 1, t: '2' }, { f: 0, t: 'KVK check requested (demo, not saved on the Pi, not sent to KVK yet).' });
       log('farmer', `Asked for KVK check, Zone ${S.dose.zone}`);
-      S.toast = 'Sent to KVK. Nothing runs until they reply.';
+      S.toast = 'KVK check noted in this browser only (demo, not saved on the Pi). It is not sent to KVK yet. Nothing runs until you approve.';
     } else if (a === 'rx') {
       S.sms.push({ f: 1, t: '1 (from +91 90000 00000)' }, { f: 0, t: 'Ignored: number not on this farm\'s whitelist.', b: true });
       log('system', 'Rejected SMS reply from unknown number +919000000000');
@@ -1122,7 +1127,7 @@ async function handleAction(d) {
       }
     } else if (a === 'kok') {
       log('KVK expert', `Agreed with ${S.dose.litres} L, Zone ${S.dose.zone}`);
-      S.toast = 'Logged.';
+      S.toast = 'Agreement noted in this browser only (demo, not saved on the Pi).';
     } else if (a === 'klow') {
       let loweredLitres = 250;
       let loweredMinutes = 68;
@@ -1163,7 +1168,7 @@ async function handleAction(d) {
       S.pots[code].push(entry);
       S.sh = '';
       log('scorer', `Appended entry #${S.pots[code].length} for ${code} at ${ts} (group hidden, saved in this browser, demo)`);
-      S.toast = `Saved observation #${S.pots[code].length} for ${code} in this browser (demo).`;
+      S.toast = `Saved observation #${S.pots[code].length} for ${code} in this browser only (demo, not saved on the Pi).`;
     } else if (a === 'flush_now') {
       let flushSucceeded = true;
       if (S.apiLive) {
@@ -1219,7 +1224,7 @@ async function handleAction(d) {
       S.toast = 'Your DPDP data export bundle is ready (demo).';
     } else if (a === 'del') {
       log('farmer', 'Requested DPDP data deletion');
-      S.toast = 'Deletion request logged. KVK & FPO notified.';
+      S.toast = 'Deletion request noted in this browser only (demo, not saved on the Pi). Nobody has been notified yet.';
     }
   }
 
