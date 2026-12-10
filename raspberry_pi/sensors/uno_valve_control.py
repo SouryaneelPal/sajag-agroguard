@@ -5,7 +5,8 @@ the valve is closed at power-on, a dose longer than MAXIMUM_VALVE_SECONDS is ref
 and the valve closes if no HEARTBEAT arrives for HEARTBEAT_TIMEOUT_SECONDS.
 This module only asks; the Uno has the final say, and every answer is returned as-is.
 
-NOT connected to the farmer approval flow (approve() in app/main.py) yet.
+The backend uses it through app/valve.py (UnoValveDriver) when SAJAG_VALVE=uno:
+approve() in app/main.py sends DOSE, a background thread sends HEARTBEAT.
 No pump is wired: the Uno's built-in LED on pin 13 stands in for the valve.
 
 Example (on the Pi, with the Uno plugged in):
@@ -19,6 +20,7 @@ Example (on the Pi, with the Uno plugged in):
 from __future__ import annotations
 
 import time
+from collections import deque
 
 from sensors.uno_serial_bridge import UnoSerialBridge
 
@@ -26,6 +28,9 @@ from sensors.uno_serial_bridge import UnoSerialBridge
 # 5728 s = 350 L KVK cap / (55 drippers x 4 L/h) rounded up; see the sketch for the working.
 MAXIMUM_VALVE_SECONDS = 5728
 HEARTBEAT_TIMEOUT_SECONDS = 10
+# Water readings kept between take_sensor_messages() calls. The Uno sends one a second,
+# so this holds about 2 minutes; older ones are dropped rather than filling the memory.
+MAXIMUM_SENSOR_MESSAGES_KEPT = 120
 
 
 class UnoNoReplyError(TimeoutError):
@@ -39,6 +44,9 @@ class UnoValveController:
         # "valve closed" event lines seen so far ("dose complete" or "heartbeat lost"),
         # kept even when they arrive while we are waiting for some other reply.
         self.valve_events: list[dict] = []
+        # Water readings that arrived while we were reading for something else. Without
+        # this they would be thrown away, and the backend could not save them.
+        self.sensor_messages: deque[dict] = deque(maxlen=MAXIMUM_SENSOR_MESSAGES_KEPT)
 
     def start_dose(self, valve_seconds: int) -> dict:
         """Ask the Uno to open the valve for valve_seconds, then close it by itself.
@@ -73,13 +81,25 @@ class UnoValveController:
         for message in self.uno_bridge.read_all_waiting():
             if self._remember_if_valve_event(message):
                 new_events.append(message)
+            else:
+                self._remember_if_sensor_reading(message)
         return new_events
+
+    def take_sensor_messages(self) -> list[dict]:
+        """Return the sensor readings (e.g. water) seen since the last call, oldest first."""
+        sensor_messages = list(self.sensor_messages)
+        self.sensor_messages.clear()
+        return sensor_messages
 
     def _remember_if_valve_event(self, message: dict) -> bool:
         if message.get("event") == "valve closed":
             self.valve_events.append(message)
             return True
         return False
+
+    def _remember_if_sensor_reading(self, message: dict) -> None:
+        if message.get("sensor"):
+            self.sensor_messages.append(message)
 
     def _send_and_wait_for_reply(self, command_text: str, expected_reply_name: str) -> dict:
         self.uno_bridge.send_command(command_text)
@@ -91,6 +111,7 @@ class UnoValveController:
                 continue
             if self._remember_if_valve_event(message):
                 continue
+            self._remember_if_sensor_reading(message)
             # "UNKNOWN" is the sketch's answer when it could not understand the line at all.
             if message.get("reply") in (expected_reply_name, "UNKNOWN"):
                 return message
