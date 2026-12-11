@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.valve import MockValveDriver, UnoValveDriver, ValveService
-from fake_hardware import FakeSerialPort
+from fake_hardware import FakeSerialPort, FakeUnoMissingFirstCommands
 from sensors import uno_serial_bridge
 from sensors.uno_serial_bridge import UnoSerialBridge
 from sensors.uno_valve_control import UnoValveController
@@ -26,7 +26,11 @@ DOSE_ALREADY_RUNNING_LINE = (
     b'{"device":"uno","reply":"DOSE","result":"refused","reason":"dose already running, send STOP first"}\r\n'
 )
 STOP_CLOSED_LINE = b'{"device":"uno","reply":"STOP","result":"closed","reason":"stop command"}\r\n'
+STOP_ALREADY_CLOSED_LINE = (
+    b'{"device":"uno","reply":"STOP","result":"closed","reason":"stop command, valve was already closed"}\r\n'
+)
 HEARTBEAT_OPEN_LINE = b'{"device":"uno","reply":"HEARTBEAT","result":"accepted","valve":"open"}\r\n'
+UNO_STARTED_LINE = b'{"device":"uno","status":"started","sketch":"water_sensor_bridge","valve":"closed"}\r\n'
 DOSE_COMPLETE_LINE = b'{"device":"uno","event":"valve closed","reason":"dose complete","open_ms":10000}\r\n'
 HEARTBEAT_LOST_LINE = b'{"device":"uno","event":"valve closed","reason":"heartbeat lost","open_ms":10003}\r\n'
 
@@ -48,10 +52,13 @@ class FakeClock:
         self.now += seconds
 
 
-def make_app_with_fake_uno(tmp_path, monkeypatch, replies_by_command, lines_already_waiting=None):
-    fake_port = FakeSerialPort(lines_already_waiting or [], replies_by_command)
+def make_app_with_fake_uno(tmp_path, monkeypatch, replies_by_command, lines_already_waiting=None,
+                           commands_garbled_after_start=0):
+    # The "started" line first: the sketch is running, so commands may be sent at once.
+    # commands_garbled_after_start > 0 plays an Uno that answers "unknown command" to its first commands.
+    fake_port = FakeUnoMissingFirstCommands([UNO_STARTED_LINE, *(lines_already_waiting or [])], replies_by_command,
+                                            commands_garbled=commands_garbled_after_start)
     monkeypatch.setattr(uno_serial_bridge.serial, "Serial", lambda *arguments, **keyword_arguments: fake_port)
-    monkeypatch.setattr(UnoSerialBridge, "UNO_RESET_WAIT_SECONDS", 0)
     # A short reply timeout keeps the "no reply" tests fast; the fake answers at once anyway.
     valve_controller = UnoValveController(UnoSerialBridge("/dev/fake-uno"), reply_timeout_seconds=0.05)
     fake_clock = FakeClock()
@@ -151,6 +158,40 @@ def test_no_reply_from_the_uno_leaves_the_dose_not_running(tmp_path, monkeypatch
     assert any("Valve did NOT open" in action for action in audit_actions(client))
     # Exactly one DOSE; then a STOP just in case the DOSE got through but the reply was lost.
     assert commands_sent(fake_port) == [f"DOSE {FULL_VALVE_SECONDS_FOR_300_LITRES}", "STOP"]
+
+
+def test_unknown_command_right_after_start_up_is_retried_once_after_a_confirmed_stop(tmp_path, monkeypatch):
+    # 11 Dec: just after the backend opened the port, the Uno answered the first DOSE "unknown command".
+    full_dose = f"DOSE {FULL_VALVE_SECONDS_FOR_300_LITRES}"
+    client, fake_port, _ = make_app_with_fake_uno(
+        tmp_path, monkeypatch, {full_dose: [dose_accepted_line(FULL_VALVE_SECONDS_FOR_300_LITRES)],
+                                "STOP": [STOP_ALREADY_CLOSED_LINE]}, commands_garbled_after_start=1)
+
+    approval = approve(client, propose_300_litres(client))
+
+    assert approval.status_code == 200 and approval.json()["status"] == "running"
+    assert commands_sent(fake_port) == [full_dose, "STOP", full_dose]
+    assert client.get("/api/valve/state").json()["valve"] == "open"
+
+
+def test_unknown_command_that_does_not_go_away_is_a_clear_error_and_nothing_opens(tmp_path, monkeypatch):
+    # The STOP is garbled too, so the valve state is not confirmed: no second DOSE is sent.
+    full_dose = f"DOSE {FULL_VALVE_SECONDS_FOR_300_LITRES}"
+    client, fake_port, _ = make_app_with_fake_uno(
+        tmp_path, monkeypatch, {full_dose: [dose_accepted_line(FULL_VALVE_SECONDS_FOR_300_LITRES)],
+                                "STOP": [STOP_ALREADY_CLOSED_LINE]}, commands_garbled_after_start=2)
+    dose_id = propose_300_litres(client)
+
+    approval = approve(client, dose_id)
+
+    assert approval.status_code == 502
+    detail = approval.json()["detail"]
+    assert "valve did NOT open" in detail and "did not understand the DOSE command" in detail
+    assert commands_sent(fake_port) == [full_dose, "STOP"]
+    assert latest_dose_status(client) == "valve failed"
+    valve_state = client.get("/api/valve/state").json()
+    assert valve_state["valve"] == "closed" and "did not understand" in valve_state["last_error"]
+    assert any(action.startswith(f"Valve did NOT open for dose {dose_id}") for action in audit_actions(client))
 
 
 def test_second_dose_is_refused_while_one_is_running(tmp_path, monkeypatch):

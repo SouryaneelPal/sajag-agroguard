@@ -307,6 +307,12 @@ class ValveService:
                 self.last_error = f"the valve did not open: {describe_driver_error(driver_error)}"
                 self._send_stop_just_in_case()
                 raise ValveError(self.last_error) from driver_error
+            if dose_reply.get("reply") == "UNKNOWN":
+                self.last_error = (f"the valve did NOT open: the {self.driver_label} did not understand the DOSE "
+                                   f"command (it answered {dose_reply.get('reason', 'unknown command')!r}). It may "
+                                   "still have been starting up after its port was opened. Wait a few seconds "
+                                   "and approve again.")
+                raise ValveError(self.last_error)
             if dose_reply.get("result") != "accepted":
                 refusal_reason = dose_reply.get("reason", "no reason given")
                 self.last_error = f"the {self.driver_label} refused the dose: {refusal_reason}"

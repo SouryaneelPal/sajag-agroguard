@@ -5,15 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from fake_hardware import FakeSerialPort
+from fake_hardware import FakeSerialPort, FakeUnoMissingFirstCommands
 from sensors import uno_serial_bridge, uno_valve_control
-from sensors.uno_serial_bridge import UnoSerialBridge
+from sensors.uno_serial_bridge import UnoNotReadyError, UnoSerialBridge
 from sensors.uno_valve_control import UnoNoReplyError, UnoValveController
 
 SKETCH_PATH = (
     Path(__file__).resolve().parents[2] / "arduino_uno" / "water_sensor_bridge" / "water_sensor_bridge.ino"
 )
 
+STARTED_LINE = b'{"device":"uno","status":"started","sketch":"water_sensor_bridge","valve":"closed"}\r\n'
 WATER_LINE = b'{"device":"uno","sensor":"water","raw_value":0,"voltage":0.00,"uptime_ms":1000,"valve":"open"}\r\n'
 DOSE_ACCEPTED_LINE = b'{"device":"uno","reply":"DOSE","result":"accepted","seconds":60}\r\n'
 DOSE_ALREADY_RUNNING_LINE = (
@@ -23,6 +24,9 @@ DOSE_OVER_MAXIMUM_LINE = (
     b'{"device":"uno","reply":"DOSE","result":"refused","reason":"over maximum","maximum_seconds":5728}\r\n'
 )
 STOP_CLOSED_LINE = b'{"device":"uno","reply":"STOP","result":"closed","reason":"stop command"}\r\n'
+STOP_ALREADY_CLOSED_LINE = (
+    b'{"device":"uno","reply":"STOP","result":"closed","reason":"stop command, valve was already closed"}\r\n'
+)
 HEARTBEAT_OPEN_LINE = b'{"device":"uno","reply":"HEARTBEAT","result":"accepted","valve":"open"}\r\n'
 UNKNOWN_COMMAND_LINE = b'{"device":"uno","reply":"UNKNOWN","result":"refused","reason":"unknown command"}\r\n'
 HEARTBEAT_LOST_LINE = b'{"device":"uno","event":"valve closed","reason":"heartbeat lost","open_ms":10003}\r\n'
@@ -34,9 +38,9 @@ def make_valve_controller(
     replies_by_command: dict[str, list[bytes]],
     lines_already_waiting: list[bytes] | None = None,
 ) -> tuple[UnoValveController, FakeSerialPort]:
-    fake_port = FakeSerialPort(lines_already_waiting or [], replies_by_command)
+    # The "started" line first: the sketch is running, so commands may be sent at once.
+    fake_port = FakeSerialPort([STARTED_LINE, *(lines_already_waiting or [])], replies_by_command)
     monkeypatch.setattr(uno_serial_bridge.serial, "Serial", lambda *args, **kwargs: fake_port)
-    monkeypatch.setattr(UnoSerialBridge, "UNO_RESET_WAIT_SECONDS", 0)
     # A short timeout keeps the "no reply" test fast; the fake answers instantly anyway.
     return UnoValveController(UnoSerialBridge("/dev/fake-uno"), reply_timeout_seconds=0.05), fake_port
 
@@ -168,3 +172,96 @@ def test_maximum_valve_time_covers_the_350_litre_cap() -> None:
     drip_flow_litres_per_hour = 55 * 4  # 55 drippers x 4 L/h, as in the dose calculation
     seconds_for_350_litres = 350 / drip_flow_litres_per_hour * 3600
     assert seconds_for_350_litres <= uno_valve_control.MAXIMUM_VALVE_SECONDS < seconds_for_350_litres + 1
+
+
+# ---------------- right after the port is opened (the Uno resets and boots)
+def make_controller_on_port(monkeypatch: pytest.MonkeyPatch, fake_port: FakeSerialPort) -> UnoValveController:
+    monkeypatch.setattr(uno_serial_bridge.serial, "Serial", lambda *args, **kwargs: fake_port)
+    return UnoValveController(UnoSerialBridge("/dev/fake-uno"), reply_timeout_seconds=0.05)
+
+
+def test_no_command_is_sent_until_the_sketch_has_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Boot noise first (not JSON), then the sketch's first line: only then may DOSE go out.
+    fake_port = FakeSerialPort([b"\x00\xf0garbage\r\n", b"\r\n", STARTED_LINE], {"DOSE 60": [DOSE_ACCEPTED_LINE]})
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+    assert valve_controller.uno_bridge.sketch_is_running is False
+
+    reply = valve_controller.start_dose(60)
+
+    assert valve_controller.uno_bridge.sketch_is_running is True
+    assert fake_port.lines_still_to_send == []        # the noise and the started line were read first
+    assert fake_port.written_bytes == [b"DOSE 60\n"] and reply["result"] == "accepted"
+
+
+def test_a_water_reading_also_shows_the_sketch_is_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    # If the port was opened without a reset there is no "started" line, but readings still come.
+    fake_port = FakeSerialPort([WATER_LINE], {"STOP": [STOP_CLOSED_LINE]})
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    assert valve_controller.stop_valve()["result"] == "closed"
+    assert valve_controller.uno_bridge.latest_readings["water"]["raw_value"] == 0   # the reading is kept
+
+
+def test_silent_uno_gets_no_command_and_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(UnoSerialBridge, "SKETCH_START_TIMEOUT_SECONDS", 0.05)
+    fake_port = FakeSerialPort([b"\xff\xfe not json\r\n"], {"DOSE 60": [DOSE_ACCEPTED_LINE]})
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    with pytest.raises(UnoNotReadyError, match="no command was sent"):
+        valve_controller.start_dose(60)
+
+    assert fake_port.written_bytes == []
+
+
+def test_unknown_command_on_first_dose_retries_once_after_stop_confirms_closed(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake_port = FakeUnoMissingFirstCommands(
+        [STARTED_LINE], {"STOP": [STOP_ALREADY_CLOSED_LINE], "DOSE 60": [DOSE_ACCEPTED_LINE]}, commands_garbled=1
+    )
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    with caplog.at_level("INFO"):
+        reply = valve_controller.start_dose(60)
+
+    assert fake_port.written_bytes == [b"DOSE 60\n", b"STOP\n", b"DOSE 60\n"]
+    assert reply["reply"] == "DOSE" and reply["result"] == "accepted"
+    assert "answered \"unknown command\", so the valve was not opened" in caplog.text
+    assert "valve confirmed closed" in caplog.text
+
+
+def test_unknown_command_twice_gives_up_and_never_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 1st DOSE garbled, STOP understood (valve closed), 2nd DOSE garbled again: no third try.
+    fake_port = FakeUnoMissingFirstCommands(
+        [STARTED_LINE], {"STOP": [STOP_ALREADY_CLOSED_LINE], "DOSE 60": [DOSE_ACCEPTED_LINE]}, commands_garbled=1
+    )
+    fake_port.replies_by_command["DOSE 60"] = [UNKNOWN_COMMAND_LINE]
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    reply = valve_controller.start_dose(60)
+
+    assert fake_port.written_bytes == [b"DOSE 60\n", b"STOP\n", b"DOSE 60\n"]
+    assert reply["reply"] == "UNKNOWN"
+
+
+def test_no_retry_when_the_uno_does_not_confirm_the_valve_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The STOP is garbled too, so nobody knows the valve state: DOSE must not be sent again.
+    fake_port = FakeUnoMissingFirstCommands(
+        [STARTED_LINE], {"STOP": [STOP_ALREADY_CLOSED_LINE], "DOSE 60": [DOSE_ACCEPTED_LINE]}, commands_garbled=2
+    )
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    reply = valve_controller.start_dose(60)
+
+    assert fake_port.written_bytes == [b"DOSE 60\n", b"STOP\n"]
+    assert reply["reply"] == "UNKNOWN"
+
+
+def test_no_retry_when_stop_gets_no_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_port = FakeUnoMissingFirstCommands([STARTED_LINE], {"DOSE 60": [DOSE_ACCEPTED_LINE]}, commands_garbled=1)
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    with pytest.raises(UnoNoReplyError):
+        valve_controller.start_dose(60)
+
+    assert fake_port.written_bytes == [b"DOSE 60\n", b"STOP\n"]

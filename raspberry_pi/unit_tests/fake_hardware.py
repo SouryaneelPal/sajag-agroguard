@@ -81,6 +81,30 @@ class FakeSerialPort:
         self.closed = True
 
 
+UNKNOWN_COMMAND_LINE = b'{"device":"uno","reply":"UNKNOWN","result":"refused","reason":"unknown command"}\r\n'
+
+
+class FakeUnoMissingFirstCommands(FakeSerialPort):
+    """Plays an Uno that has only just finished starting up: the first command(s) arrive
+    garbled, so it answers "unknown command" instead of running them (as seen on 11 Dec).
+
+    commands_garbled says how many commands, counted from the first, get that answer.
+    """
+
+    def __init__(self, lines: list[bytes], replies_by_command: dict[str, list[bytes]] | None = None,
+                 commands_garbled: int = 1) -> None:
+        super().__init__(lines, replies_by_command)
+        self.commands_still_to_garble = commands_garbled
+
+    def write(self, data: bytes) -> int:
+        if self.commands_still_to_garble > 0:
+            self.commands_still_to_garble -= 1
+            self.written_bytes.append(data)
+            self.lines_still_to_send.append(UNKNOWN_COMMAND_LINE)
+            return len(data)
+        return super().write(data)
+
+
 def nmea_sentence(body: str) -> bytes:
     """Wrap an NMEA body (without $ and checksum) into a complete, valid line."""
     checksum = 0
