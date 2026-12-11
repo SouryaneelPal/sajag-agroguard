@@ -345,7 +345,12 @@ const T = {
     piChipChecking: 'Pi: checking…',
     piChipLive: 'Pi: live',
     piChipLiveReload: 'Pi: live (reload the page to use it)',
-    piChipOffline: 'Pi: offline'
+    piChipOffline: 'Pi: offline',
+    // ---- The valve while the Pi is not answering (its last known state may be out of date)
+    valveUnknown: 'Unknown (Pi offline)',
+    valveUnknownTitle: 'Valve: unknown (Pi offline)',
+    valveUnknownLine: (zone, litres) => `Zone ${zone}, ${litres} L dose: the valve state is not known while the Pi is offline.`,
+    valveUnknownHelp: 'The last report is not shown, because it may be out of date. If the Pi itself has stopped, the Uno closes the valve by itself within 10 s. The real state comes back as soon as the Pi answers.'
   },
   hi: {
     ok: 'सब ठीक है', wa: 'नज़र रखें', ba: 'अभी करें', ap: 'मंज़ूर करें', nn: 'अभी नहीं', kv: 'KVK से पूछें',
@@ -371,7 +376,9 @@ const T = {
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
     liveNoPosition: null, liveNoAnswerYet: null,
     // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
-    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null,
+    // TODO(Surashri): the valve while the Pi is offline (same rule: null = English for now).
+    valveUnknown: null, valveUnknownTitle: null, valveUnknownLine: null, valveUnknownHelp: null
   },
   ta: {
     ok: 'எல்லாம் நலம்', wa: 'கவனமாக இருங்கள்', ba: 'இப்போதே செய்யுங்கள்', ap: 'ஒப்புதல்', nn: 'இப்போது வேண்டாம்', kv: 'KVK-விடம் கேளுங்கள்',
@@ -397,7 +404,9 @@ const T = {
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
     liveNoPosition: null, liveNoAnswerYet: null,
     // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
-    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null
+    piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null,
+    // TODO(Surashri): the valve while the Pi is offline (same rule: null = English for now).
+    valveUnknown: null, valveUnknownTitle: null, valveUnknownLine: null, valveUnknownHelp: null
   }
 };
 
@@ -687,6 +696,9 @@ function demoShorteningNote() {
 // polling, so it must stay small and never contain buttons.
 function valveCardInner() {
   const valveState = S.valve;
+  if (valveIsUnknownBecausePiOffline()) {
+    return `<h3>Valve</h3><div class="row"><span>${escapeHtml(t('valveUnknownHelp'))}</span>${tag('wa', escapeHtml(t('valveUnknown')))}</div>`;
+  }
   if (!valveState) {
     return `<h3>Valve</h3><div class="row"><span>Waiting for the Pi to report the valve…</span>${tag('in', 'Unknown')}</div>`;
   }
@@ -719,9 +731,22 @@ function valveCard() {
   return S.apiLive ? `<div class="card" id="valveLive" aria-live="polite">${valveCardInner()}</div>` : '';
 }
 
+// Date.now() when S.valve was last read from the Pi. Kept outside S (S is saved in the browser).
+let valveStateReceivedAt = null;
+
+// True while the Pi is not answering, or has only just answered again and the valve has not
+// been read since. Then the last known valve state may be out of date, so it is not shown.
+function valveIsUnknownBecausePiOffline() {
+  if (!S.apiLive) return false;
+  if (piContactState() === 'offline') return true;
+  return valveStateReceivedAt !== null && piContact.lastFailureAt !== null
+    && valveStateReceivedAt < piContact.lastFailureAt;
+}
+
 async function refreshValveState() {
   try {
     S.valve = await api('/api/valve/state');
+    valveStateReceivedAt = Date.now();
   } catch (error) {
     showBackendError('Reading the valve state', error);
   }
@@ -748,8 +773,10 @@ async function pollValveState() {
   valvePollIsRunning = true;
   try {
     const previousValveState = S.valve;
+    const valveWasUnknown = valveIsUnknownBecausePiOffline();
     const freshValveState = await api('/api/valve/state');
     S.valve = freshValveState;
+    valveStateReceivedAt = Date.now();
     if (valveContactLost) {
       valveContactLost = false;
       showMessage('Contact with the Pi is back.', false);
@@ -772,8 +799,8 @@ async function pollValveState() {
       await refreshLiveAuditAndQueue();
       save();
       render();
-    } else if (hasNewError) {
-      render();
+    } else if (hasNewError || valveWasUnknown) {
+      render();              // e.g. the Pi is back: the real state replaces "unknown" everywhere
     } else {
       const valveCardElement = document.getElementById('valveLive');
       if (valveCardElement) valveCardElement.innerHTML = valveCardInner();
@@ -1036,9 +1063,12 @@ function refreshPiContactDisplay() {
   const chipElement = document.getElementById('piContactChip');
   if (chipElement) chipElement.outerHTML = piContactChip();
   if (contactState !== lastShownPiContactState) {
+    const firstCheck = lastShownPiContactState === null;
     lastShownPiContactState = contactState;
     const liveSensorsElement = document.getElementById('liveSensors');
     if (liveSensorsElement) liveSensorsElement.innerHTML = liveSensorsInner();
+    // The valve (card, Home and the dose status) must switch to "unknown" and back at once.
+    if (S.apiLive && !firstCheck) render();
   }
 }
 
@@ -1109,7 +1139,9 @@ function safety() {
 
 // One word for each dose status the Pi can report (see approve() and the valve in app/main.py).
 function doseStatusTag(doseStatus, blocked) {
-  if (doseStatus === 'running') return tag('ok', 'Valve open');
+  if (doseStatus === 'running') {
+    return valveIsUnknownBecausePiOffline() ? tag('wa', escapeHtml(t('valveUnknown'))) : tag('ok', 'Valve open');
+  }
   if (doseStatus === 'approved') return tag('ok', 'Approved');
   if (doseStatus === 'completed') return tag('ok', 'Completed');
   if (doseStatus === 'stopped') return tag('ba', 'Stopped');
@@ -1130,7 +1162,10 @@ function farmer() {
     const stopped = d === 'stopped';
     const stopButton = `<button class="btn d" data-a="stop">Stop valve now</button>`;
     let topCard = '';
-    if (d === 'running') {
+    if (d === 'running' && valveIsUnknownBecausePiOffline()) {
+      topCard = hero('wa', escapeHtml(t('valveUnknownLine', S.dose.zone, S.dose.litres)),
+        escapeHtml(t('valveUnknownHelp')), stopButton, escapeHtml(t('valveUnknownTitle')));
+    } else if (d === 'running') {
       topCard = hero('ok', `Valve open: zone ${S.dose.zone}, ${S.dose.litres} L approved.`,
         'The Pi confirmed the valve opened. Time left is shown below.', stopButton, 'Watering now');
     } else if (d === 'completed') {
