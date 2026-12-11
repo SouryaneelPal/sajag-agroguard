@@ -45,7 +45,32 @@ jobs:
       - name: Lint with ruff
         run: ruff check raspberry_pi --output-format=github
 
+      # Chromium for the browser tests of the UI prototype (unit_tests/test_ui_valve_offline.py).
+      # Only the small headless build is downloaded, and it is cached under the Playwright
+      # version, so it is fetched again only when that version changes.
+      - name: Find the Playwright version
+        id: playwright-version
+        run: echo "version=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Download headless Chromium (only when not cached)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: python -m playwright install --only-shell chromium
+
+      # The system libraries are not in the cache, so they are checked on every run.
+      - name: Install the system libraries Chromium needs
+        run: python -m playwright install-deps chromium
+
       - name: Run hardware-free tests
+        env:
+          # In CI a missing browser is an error, so the browser tests can never be skipped quietly.
+          SAJAG_REQUIRE_BROWSER_TESTS: "1"
         run: pytest
 
   firmware:

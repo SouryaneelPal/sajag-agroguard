@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import functools
 import json
+import logging
 import math
 import os
 import threading
@@ -199,6 +200,9 @@ def create_app(db_path=None, valve_service=None):
         db_path = database_path_from_environment()
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)   # e.g. creates raspberry_pi/data/
     valve.demo_valve_seconds_from_environment()     # a bad SAJAG_DEMO_VALVE_SECONDS stops start-up here
+    # Lets the Uno driver's plain-words messages (sensors/uno_*.py) reach the terminal, or the
+    # journal under systemd. Does nothing if logging was already set up.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if valve_service is None:
         valve_service = valve.build_valve_service_from_environment()
 

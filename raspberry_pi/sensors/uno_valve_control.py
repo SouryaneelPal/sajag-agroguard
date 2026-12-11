@@ -19,6 +19,7 @@ Example (on the Pi, with the Uno plugged in):
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 
@@ -32,9 +33,16 @@ HEARTBEAT_TIMEOUT_SECONDS = 10
 # so this holds about 2 minutes; older ones are dropped rather than filling the memory.
 MAXIMUM_SENSOR_MESSAGES_KEPT = 120
 
+logger = logging.getLogger(__name__)
+
 
 class UnoNoReplyError(TimeoutError):
     """The Uno did not answer a command in time (unplugged, wrong sketch, or still booting)."""
+
+
+def is_unknown_command_reply(reply: dict) -> bool:
+    """True for the sketch's answer to a line it could not understand at all."""
+    return reply.get("reply") == "UNKNOWN"
 
 
 class UnoValveController:
@@ -61,7 +69,28 @@ class UnoValveController:
             raise ValueError(
                 f"valve_seconds must be between 1 and {MAXIMUM_VALVE_SECONDS}, got {valve_seconds}"
             )
-        return self._send_and_wait_for_reply(f"DOSE {valve_seconds}", "DOSE")
+        dose_reply = self._send_and_wait_for_reply(f"DOSE {valve_seconds}", "DOSE")
+        if not is_unknown_command_reply(dose_reply):
+            return dose_reply
+        # The Uno did not understand the line, so it did not run DOSE. Usually a byte was lost
+        # or garbled while the Uno was starting up. One retry is allowed, but only after a STOP
+        # whose reply proves the valve is closed: then the retry can never open it twice.
+        logger.warning("Uno: DOSE %d was answered \"unknown command\", so the valve was not opened. "
+                       "Sending STOP to check that the valve is closed before trying once more.", valve_seconds)
+        stop_reply = self._send_and_wait_for_reply("STOP", "STOP")
+        if stop_reply.get("result") != "closed":
+            logger.warning("Uno: STOP was not confirmed (reply %s), so DOSE is NOT tried again.", stop_reply)
+            return dose_reply
+        logger.info("Uno: valve confirmed closed (%s). Sending DOSE %d once more.",
+                    stop_reply.get("reason", "no reason given"), valve_seconds)
+        second_dose_reply = self._send_and_wait_for_reply(f"DOSE {valve_seconds}", "DOSE")
+        if is_unknown_command_reply(second_dose_reply):
+            logger.warning("Uno: DOSE %d was answered \"unknown command\" again; giving up. The valve stays "
+                           "closed.", valve_seconds)
+        else:
+            logger.info("Uno: the second DOSE %d was answered %s.", valve_seconds,
+                        second_dose_reply.get("result", second_dose_reply))
+        return second_dose_reply
 
     def stop_valve(self) -> dict:
         """Close the valve now. Safe to send even when it is already closed."""
