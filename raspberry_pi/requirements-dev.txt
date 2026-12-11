@@ -4,3 +4,4 @@
 pytest>=8.0      # runs the hardware-free tests in unit_tests/
 httpx>=0.28      # needed by FastAPI's TestClient in unit_tests/test_core.py
 ruff>=0.6        # finds mistakes such as unused imports and undefined names
+playwright>=1.65,<2.0  # headless browser for unit_tests/test_ui_valve_offline.py (then: playwright install chromium)

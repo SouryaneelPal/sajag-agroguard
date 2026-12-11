@@ -5,12 +5,14 @@ no countdown, and that its real state comes back when the Pi answers again. Also
 "Simulated: ..." chip (hidden on the Live sensors screen, where the readings are real).
 
 Needs Playwright and its Chromium (pip install playwright && playwright install chromium).
-Without them these tests are skipped, so the rest of the suite still runs anywhere.
+Without them these tests are skipped, so the rest of the suite still runs anywhere. CI sets
+SAJAG_REQUIRE_BROWSER_TESTS=1, which turns a missing browser into a failure instead.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import socket
 import threading
@@ -21,7 +23,19 @@ import pytest
 from app.main import create_app
 from app.valve import MockValveDriver, ValveService
 
-sync_api = pytest.importorskip("playwright.sync_api")
+BROWSER_TESTS_REQUIRED = os.getenv("SAJAG_REQUIRE_BROWSER_TESTS") == "1"
+
+
+def skip_or_fail(reason: str) -> None:
+    if BROWSER_TESTS_REQUIRED:
+        pytest.fail(f"{reason} (SAJAG_REQUIRE_BROWSER_TESTS=1, so this is an error)")
+    pytest.skip(reason, allow_module_level=True)
+
+
+try:
+    from playwright import sync_api
+except ImportError:
+    skip_or_fail("Playwright is not installed")
 
 # Every request the page makes to the Pi: /api/... and /health. Blocking them = Pi offline.
 PI_REQUESTS = re.compile(r"/(api/|health)")
@@ -73,7 +87,7 @@ def page(backend_url):
         try:
             browser = playwright.chromium.launch()
         except sync_api.Error as launch_error:
-            pytest.skip(f"Chromium for Playwright is not installed: {launch_error}")
+            skip_or_fail(f"Chromium for Playwright is not installed: {launch_error}")
         browser_page = browser.new_page()
         browser_page.goto(backend_url + "/ui/ui-prototype.html")
         # The page has loaded the running dose from the Pi and shows its countdown.
