@@ -6,8 +6,11 @@
 Software and firmware for **Sajag AgroGuard**, Team **eYIC##2000**'s entry in the
 **e-Yantra Innovation Challenge (eYIC) 2026-27**, IIT Bombay.
 
-> **Status:** early development. The drivers for the sensors we own are written
-> but **have not yet been tested on the hardware**. Sensors we have not bought
+> **Status:** early development. The drivers for the HC-SR04, the GPS, the water
+> sensor and the Arduino Uno valve **were tested on the real hardware on 8–10 Dec 2026**
+> (results in [docs/hardware_status.md](docs/hardware_status.md)). The HW-290 is not
+> wired yet, and the GPS got its first outdoor fix but cannot hold it yet; a retry
+> from open ground is planned. Sensors we have not bought
 > yet are placeholders that deliberately return no readings.
 
 ## What is AgroGuard?
