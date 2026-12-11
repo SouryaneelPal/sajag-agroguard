@@ -1,7 +1,8 @@
 """The UI prototype in a headless browser, against the real backend with the mock valve.
 
 Checks that while the Pi is not answering, the valve is shown as "unknown (Pi offline)" with
-no countdown, and that its real state comes back when the Pi answers again.
+no countdown, and that its real state comes back when the Pi answers again. Also checks the
+"Simulated: ..." chip (hidden on the Live sensors screen, where the readings are real).
 
 Needs Playwright and its Chromium (pip install playwright && playwright install chromium).
 Without them these tests are skipped, so the rest of the suite still runs anywhere.
@@ -114,3 +115,17 @@ def test_valve_is_unknown_while_the_pi_is_offline_and_comes_back_after(page) -> 
     expect(page.locator("#valveLive")).to_contain_text(re.compile(r"Open: \d+ min \d+ s left"),
                                                        timeout=WAIT_MILLISECONDS)
 
+
+def test_simulated_chip_says_what_is_simulated_and_is_hidden_on_live_sensors(page) -> None:
+    expect = sync_api.expect
+    chips = page.locator(".chips")
+    expect(chips).to_contain_text("Simulated: SMS, crawler, camera, e-nose, mic, soil probe")
+    expect(chips).not_to_contain_text("demo switches")
+
+    open_tab(page, "sensors")
+    expect(page.locator("#liveSensors")).to_be_visible()
+    expect(chips).not_to_contain_text("Simulated")
+    expect(chips).to_contain_text("Pi:")                          # the other chips are still there
+
+    open_tab(page, "home")
+    expect(chips).to_contain_text("Simulated:")
