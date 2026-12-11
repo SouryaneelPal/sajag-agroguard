@@ -10,7 +10,7 @@ and recorded the result.
 |---|---|---|---|
 | Raspberry Pi 4 Model B 8 GB | — (main computer, hostname `agroguard`) | `raspberry_pi/` | Running headless, SSH works |
 | HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` | Not wired yet: header pins need soldering |
-| u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 8 Dec 2026: data link OK, no fix indoors yet; outdoor fix test pending |
+| u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 8 Dec 2026: data link OK. Outdoor test on 9 Dec 2026: first fix after about 15.2 min, but it cannot hold it yet (partial pass, see below) |
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
@@ -49,6 +49,17 @@ every 0.5 s (19 readings per round, no missed echoes in any round).
   improve this later.
 - The HC-SR04 cannot measure closer than about 2 cm, and readings get jumpy if
   it is not facing the surface straight on.
+
+## GPS outdoor test notes (9 Dec 2026)
+
+- Outdoors, with the Pi running on a power bank.
+- First fix after about 15.2 minutes.
+- The fix kept dropping and never held for a full 60 seconds; only about 4 usable
+  satellites.
+- **Result: partial pass.** The module and wiring work; the fix is not yet stable.
+- **Next:** retry from a more open spot (rooftop or open ground) with the antenna about
+  30 cm away from the Pi. If it still fails, add an active GPS antenna on the module's
+  u.FL connector.
 
 ## Water sensor + Arduino Uno test notes (9 Dec 2026)
 
