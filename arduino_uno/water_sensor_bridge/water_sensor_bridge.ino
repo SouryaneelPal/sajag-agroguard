@@ -37,9 +37,13 @@
       +          -> 5V
       -          -> GND
 
-  Connection to the Pi: USB cable, 115200 baud. Our clone Uno (CH340 chip) shows up on
+  Connection to the Pi: USB cable, 57600 baud. Our clone Uno (CH340 chip) shows up on
   the Pi as /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0 (also /dev/ttyUSB0).
   The Uno is powered by that USB cable, so no extra supply is needed.
+  Why 57600 and not 115200: with its 16 MHz clock the Uno can only make 115200 baud about
+  2.1 % too fast, and on 15 Dec 2026 the Pi saw about one damaged line in twenty (a byte
+  missing). At 57600 the error is about 0.8 %, well inside what serial chips accept.
+  config.yaml (uno_serial_bridge: baud_rate) must say the same number.
 
   Notes:
   - raw_value is 0..1023 (10-bit ADC). Dry sensor reads low, wet reads high.
@@ -51,7 +55,7 @@
 const int WATER_SENSOR_PIN = A0;
 const int VALVE_PIN = LED_BUILTIN;   // pin 13 = built-in LED, standing in for the valve (see above)
 const unsigned long READING_INTERVAL_MILLISECONDS = 1000;
-const long SERIAL_BAUD_RATE = 115200;
+const long SERIAL_BAUD_RATE = 57600;
 const float ADC_REFERENCE_VOLTAGE = 5.0;   // Uno default analogue reference
 const float ADC_MAXIMUM_VALUE = 1023.0;
 

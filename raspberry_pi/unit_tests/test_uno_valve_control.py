@@ -319,3 +319,12 @@ def test_sketch_drops_a_half_received_command_after_100_ms() -> None:
     # Checked first, and every received byte (even "\r") restarts the 100 ms.
     assert reading_function.index("dropStalePartialCommand();") < reading_function.index("Serial.read()")
     assert "lastCommandByteMilliseconds = millis();" in reading_function
+
+
+def test_sketch_and_config_use_the_same_baud_rate() -> None:
+    # Both sides must change together; 115200 lost bytes on our 16 MHz Uno (15 Dec 2026).
+    from sensors.common import load_config
+
+    baud_in_sketch = re.search(r"const long SERIAL_BAUD_RATE = (\d+);", SKETCH_PATH.read_text())
+    assert baud_in_sketch and int(baud_in_sketch.group(1)) == 57600
+    assert load_config()["uno_serial_bridge"]["baud_rate"] == int(baud_in_sketch.group(1))

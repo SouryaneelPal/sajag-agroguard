@@ -72,7 +72,7 @@ Wiring used:
 | Water sensor − | Uno GND |
 | Uno USB-B port | Pi USB port (also powers the Uno) |
 
-Sketch: `arduino_uno/water_sensor_bridge`, 115200 baud, one JSON line per second.
+Sketch: `arduino_uno/water_sensor_bridge`, 115200 baud at the time (57600 since 15 Dec 2026), one JSON line per second.
 Each run lasted 15 seconds. "Wet" means the striped part of the sensor was
 dipped halfway into water.
 
@@ -101,7 +101,7 @@ No valve or pump is connected. The Uno's built-in "L" LED (pin 13) stands in for
 the valve: LED on = valve open. The same `water_sensor_bridge` sketch also keeps
 sending the water reading every second, now with a `"valve":"open"|"closed"` field.
 
-Commands the Pi can send (one text line each, 115200 baud). The Uno answers every
+Commands the Pi can send (one text line each, 57600 baud). The Uno answers every
 command with one JSON line:
 
 | Command | What the Uno does | Reply `result` |
@@ -237,6 +237,22 @@ in `/tmp`. Driven with HTTP requests on the Pi (no UI). LED times are from a sto
 The UI-only fixes (red box stays until clicked, the "Sensors: demo switches" chip name,
 greyed-out Stop button) were checked in the headless browser only, not by eye on the real
 Uno yet.
+
+## "unknown command" fix on real hardware (15 Dec 2026)
+
+Pi on `main` at `ed45037` (PR #18), `SAJAG_VALVE=uno`, demo mode with 10 s runs, Uno at
+115200 baud. LED checked by eye.
+
+| Test | What the Pi measured | LED | Result |
+|---|---|---|---|
+| A. Restart the backend, then propose and approve at once (5 rounds) | Every round: the sketch started 1.6 s after the port opened, `DOSE 10` accepted 1.4 s after `/health` came up, no "unknown command", dose `completed` | On about 10 s, 5 of 5 | Pass |
+| B. Junk `xx` sent before `DOSE 5` (backend stopped, one-off script) | `unknown command` → STOP confirmed the valve closed → second `DOSE 5` accepted → `dose complete` after 5000 ms | On about 5 s | Pass (2nd try) |
+
+Problem found: **the cable link lost bytes at 115200 baud.** Three damaged or missing lines
+in about 15 minutes: a water reading with one `"` missing, one HEARTBEAT reply lost (round
+1), and the reply in the first try of test B. A 16 MHz Uno makes 115200 baud about 2.1 % too
+fast. Changed to 57600 baud (about 0.8 % off) on both sides, and the sketch now throws away
+a command line that stops arriving for 100 ms. Not yet re-tested on the real Uno.
 
 ## To buy
 
