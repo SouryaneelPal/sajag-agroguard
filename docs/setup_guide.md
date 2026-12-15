@@ -102,8 +102,9 @@ scp <your-username>@agroguard.local:~/sajag-agroguard/raspberry_pi/logs/*.csv ~/
 
 1. Install **Arduino IDE 2** from <https://www.arduino.cc/en/software>.
 2. **Uno:** open `arduino_uno/water_sensor_bridge/water_sensor_bridge.ino`,
-   choose Board **Arduino Uno** and the port `/dev/cu.usbmodem…`, and click Upload.
-   Open Serial Monitor at **115200** baud and you should see one JSON line per second.
+   choose Board **Arduino Uno** and the port `/dev/cu.usbserial-…` (our CH340 clone; a
+   genuine Uno shows as `/dev/cu.usbmodem…`), and click Upload.
+   Open Serial Monitor at **57600** baud and you should see one JSON line per second.
    Close the Serial Monitor and move the USB cable to the Pi.
 3. **ESP32:** in *Boards Manager* install **esp32 by Espressif Systems**.
    Open `esp32_crawler/blink_test/blink_test.ino`, choose **ESP32 Dev Module**

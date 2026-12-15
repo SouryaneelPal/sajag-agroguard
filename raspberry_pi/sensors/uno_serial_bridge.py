@@ -1,7 +1,7 @@
 """Reads JSON lines sent by the Arduino Uno over USB (see arduino_uno/water_sensor_bridge).
 
 Wiring:
-    Arduino Uno USB-B port -> any Raspberry Pi USB port, 115200 baud.
+    Arduino Uno USB-B port -> any Raspberry Pi USB port, 57600 baud.
     Our clone Uno (CH340 USB chip) appears as /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0
     (also reachable as /dev/ttyUSB0). A genuine Uno would appear as /dev/ttyACM0.
     Water sensor S -> Uno A0, + -> Uno 5V, - -> Uno GND (handled by the Uno sketch).
@@ -44,7 +44,7 @@ class UnoSerialBridge:
     # line and a water reading every second. 10 s is far more than a healthy Uno needs.
     SKETCH_START_TIMEOUT_SECONDS = 10.0
 
-    def __init__(self, serial_port: str = "/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0", baud_rate: int = 115200,
+    def __init__(self, serial_port: str = "/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0", baud_rate: int = 57600,
                  read_timeout_seconds: float = 2.0) -> None:
         if serial is None:
             raise SensorNotFoundError("pyserial is not installed. Run setup_pi.sh and activate the venv.")
@@ -80,10 +80,10 @@ class UnoSerialBridge:
             message = json.loads(text_line)
         except json.JSONDecodeError:
             # A partly received line is normal right after connecting; just skip it.
-            self.bad_lines_skipped += 1
+            self._skip_bad_line(text_line)
             return None
         if not isinstance(message, dict):
-            self.bad_lines_skipped += 1
+            self._skip_bad_line(text_line)
             return None
         if not self.sketch_is_running and message.get("device") == "uno":
             self.sketch_is_running = True
@@ -98,6 +98,14 @@ class UnoSerialBridge:
         if sensor_name:
             self.latest_readings[sensor_name] = message
         return message
+
+    def _skip_bad_line(self, text_line: str) -> None:
+        """Count a line that is not a JSON object. Before the sketch runs this is normal boot
+        noise; after that it means bytes were lost or damaged on the cable, so it is logged."""
+        self.bad_lines_skipped += 1
+        if self.sketch_is_running:
+            logger.warning("Uno: skipped a damaged line (not valid JSON, %d so far): %r",
+                           self.bad_lines_skipped, text_line[:120])
 
     def wait_until_sketch_is_running(self, timeout_seconds: float | None = None) -> None:
         """Read lines until the sketch sends valid JSON. Raises UnoNotReadyError on timeout.

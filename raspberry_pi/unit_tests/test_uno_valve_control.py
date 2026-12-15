@@ -265,3 +265,66 @@ def test_no_retry_when_stop_gets_no_reply(monkeypatch: pytest.MonkeyPatch) -> No
         valve_controller.start_dose(60)
 
     assert fake_port.written_bytes == [b"DOSE 60\n", b"STOP\n"]
+
+
+# ---------------- damaged lines and half-received commands
+PARTIAL_COMMAND_DROPPED_LINE = b'{"device":"uno","event":"partial command dropped","length":2}\r\n'
+
+
+def test_partial_command_dropped_event_is_counted_and_never_taken_as_a_valve_event(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    valve_controller, _ = make_valve_controller(monkeypatch, {}, [PARTIAL_COMMAND_DROPPED_LINE, WATER_LINE])
+
+    with caplog.at_level("WARNING"):
+        new_events = valve_controller.check_for_valve_events()
+
+    assert new_events == [] and valve_controller.valve_events == []
+    assert valve_controller.partial_commands_dropped == 1
+    assert "threw away a half-received command (2 bytes)" in caplog.text
+    assert len(valve_controller.take_sensor_messages()) == 1      # the reading after it is kept
+
+
+def test_partial_command_dropped_event_is_not_taken_as_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    valve_controller, _ = make_valve_controller(
+        monkeypatch, {"HEARTBEAT": [PARTIAL_COMMAND_DROPPED_LINE, HEARTBEAT_OPEN_LINE]})
+
+    reply = valve_controller.send_heartbeat()
+
+    assert reply["reply"] == "HEARTBEAT" and valve_controller.partial_commands_dropped == 1
+
+
+def test_damaged_line_after_start_up_is_logged_but_boot_noise_is_not(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Boot noise first (before the sketch runs), then a reading with one byte missing, as seen on 15 Dec.
+    damaged_water_line = b'{"device":"uno","sensor":"water","raw_value:0,"voltage":0.00,"uptime_ms":9000}\r\n'
+    fake_port = FakeSerialPort([b"\xf0\x00boot noise\r\n", STARTED_LINE, damaged_water_line, WATER_LINE])
+    valve_controller = make_controller_on_port(monkeypatch, fake_port)
+
+    with caplog.at_level("WARNING"):
+        valve_controller.uno_bridge.wait_until_sketch_is_running()
+        assert "damaged line" not in caplog.text                  # boot noise is expected
+        valve_controller.check_for_valve_events()
+
+    assert valve_controller.uno_bridge.bad_lines_skipped == 2
+    assert "skipped a damaged line" in caplog.text and "raw_value:0" in caplog.text
+
+
+def test_sketch_drops_a_half_received_command_after_100_ms() -> None:
+    sketch_text = SKETCH_PATH.read_text()
+    assert re.search(r"PARTIAL_COMMAND_TIMEOUT_MILLISECONDS = 100UL;", sketch_text)
+    reading_function = sketch_text[sketch_text.index("void readCommandsFromPi()"):]
+    reading_function = reading_function[:reading_function.index("\n}\n")]
+    # Checked first, and every received byte (even "\r") restarts the 100 ms.
+    assert reading_function.index("dropStalePartialCommand();") < reading_function.index("Serial.read()")
+    assert "lastCommandByteMilliseconds = millis();" in reading_function
+
+
+def test_sketch_and_config_use_the_same_baud_rate() -> None:
+    # Both sides must change together; 115200 lost bytes on our 16 MHz Uno (15 Dec 2026).
+    from sensors.common import load_config
+
+    baud_in_sketch = re.search(r"const long SERIAL_BAUD_RATE = (\d+);", SKETCH_PATH.read_text())
+    assert baud_in_sketch and int(baud_in_sketch.group(1)) == 57600
+    assert load_config()["uno_serial_bridge"]["baud_rate"] == int(baud_in_sketch.group(1))

@@ -12,5 +12,5 @@ def test_config_has_the_current_wiring() -> None:
     assert config["gps_neo6m"] == {"serial_port": "/dev/serial0", "baud_rate": 9600, "read_timeout_seconds": 1.0}
     assert config["ultrasonic_hcsr04"]["trigger_gpio"] == 23
     assert config["ultrasonic_hcsr04"]["echo_gpio"] == 24
-    assert config["uno_serial_bridge"]["baud_rate"] == 115200
+    assert config["uno_serial_bridge"]["baud_rate"] == 57600
     assert config["logging"]["log_interval_seconds"] > 0

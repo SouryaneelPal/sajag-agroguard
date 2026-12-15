@@ -55,6 +55,8 @@ class UnoValveController:
         # Water readings that arrived while we were reading for something else. Without
         # this they would be thrown away, and the backend could not save them.
         self.sensor_messages: deque[dict] = deque(maxlen=MAXIMUM_SENSOR_MESSAGES_KEPT)
+        # How many "partial command dropped" events the sketch has sent since we opened the port.
+        self.partial_commands_dropped = 0
 
     def start_dose(self, valve_seconds: int) -> dict:
         """Ask the Uno to open the valve for valve_seconds, then close it by itself.
@@ -121,6 +123,13 @@ class UnoValveController:
         return sensor_messages
 
     def _remember_if_valve_event(self, message: dict) -> bool:
+        if message.get("event") == "partial command dropped":
+            # The sketch threw away a line that stopped arriving half-way. It was never run,
+            # so this is not a valve event; it is counted and logged so damage can be seen.
+            self.partial_commands_dropped += 1
+            logger.warning("Uno: it threw away a half-received command (%s bytes) that never finished; "
+                           "it was not run.", message.get("length", "?"))
+            return False
         if message.get("event") == "valve closed":
             self.valve_events.append(message)
             return True
