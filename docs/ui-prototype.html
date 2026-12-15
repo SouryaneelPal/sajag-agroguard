@@ -276,6 +276,7 @@ h3 { font-size: 14px; margin: 0 0 6px; }
 .live-row .live-time { font-size: 12.5px; color: #5B6753; }
 .live-row.stale .live-value, .live-row.stale .live-name { color: #8A9182; }
 .live-row.never .live-value { color: #5B6753; font-weight: 400; font-size: 14px; }
+.live-row .live-note { font-size: 13px; font-weight: 400; color: #5B6753; }
 .locked-entry {
   background: #F4F1E6;
   border: 1px solid #D9D2BC;
@@ -341,6 +342,15 @@ const T = {
     liveDemoNote: (seconds) => `Demo mode is on: each valve run lasts only ${seconds} s. The readings themselves are real.`,
     liveCheckNow: 'Check now',
     liveNoPosition: 'The GPS position is never shown here.',
+    // ---- Live sensors: the HW-290 motion board
+    liveTilt: 'Tilt (HW-290)',
+    liveTiltValue: (degrees) => `${degrees}° from flat`,
+    liveMoving: 'Moving',
+    liveStill: 'Still',
+    livePressure: 'Air pressure (BMP180)',
+    liveCompass: 'Compass (HW-290)',
+    liveCompassValue: (degrees) => `Heading ${degrees}°`,
+    liveCompassNote: 'Only correct when flat and away from metal.',
     // ---- The "Pi" chip at the top of every screen
     piChipChecking: 'Pi: checking…',
     piChipLive: 'Pi: live',
@@ -378,6 +388,9 @@ const T = {
     liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
     liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the HW-290 rows on the Live sensors screen (same rule: null = English for now).
+    liveTilt: null, liveTiltValue: null, liveMoving: null, liveStill: null, livePressure: null,
+    liveCompass: null, liveCompassValue: null, liveCompassNote: null,
     // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
     piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null,
     // TODO(Surashri): the valve while the Pi is offline (same rule: null = English for now).
@@ -408,6 +421,9 @@ const T = {
     liveMinutesAgo: null, liveHoursAgo: null, liveDaysAgo: null, liveAsking: null, liveUnreachable: null,
     liveUnreachableHelp: null, livePiError: null, liveDemo: null, liveDemoNote: null, liveCheckNow: null,
     liveNoPosition: null, liveNoAnswerYet: null,
+    // TODO(Surashri): the HW-290 rows on the Live sensors screen (same rule: null = English for now).
+    liveTilt: null, liveTiltValue: null, liveMoving: null, liveStill: null, livePressure: null,
+    liveCompass: null, liveCompassValue: null, liveCompassNote: null,
     // TODO(Surashri): the "Pi" chip at the top of every screen (same rule: null = English for now).
     piChipChecking: null, piChipLive: null, piChipLiveReload: null, piChipOffline: null,
     // TODO(Surashri): the valve while the Pi is offline (same rule: null = English for now).
@@ -441,7 +457,7 @@ const NOTES = {
   // A function, so it shows the real dose (it said "300 L (82 min)" even for a 350 L dose).
   doses: () => `Shows the ${S.dose.litres} L water (${S.dose.mins} min) and ${S.dose.urea} g urea doses against KVK caps. Stop is one tap away while the valve is open.`,
   soil: 'Phase 0 ICAR soil type, jar/drain-down texture, KVK calibration, and Maize salinity veto (EC 2.0 dS/m).',
-  sensors: 'Live sensors: GET /api/readings/latest every 5 s. Older than 30 s = Stale (grey); never sent = "No reading yet"; GPS shows fix and satellites only, never the position.',
+  sensors: 'Live sensors: GET /api/readings/latest every 5 s. Older than 30 s = Stale (grey); never sent = "No reading yet"; GPS shows fix and satellites only, never the position. HW-290: tilt from flat (accelerometer) with Moving/Still (gyro), air pressure, and compass heading.',
   me: 'DPDP Act, 2023: consent switches, language toggle (offline Noto Hindi/Tamil fonts), and data export/delete.',
   farms: 'FPO view: the one connected farm. Later one Raspberry Pi pod should serve 20–30 farms; approvals wait per farm.',
   queue: 'Offline SMS outbox and SQLite cloud_sync_queue persist when signal drops and flush on reconnect.',
@@ -996,6 +1012,56 @@ function gpsValueHtml(reading) {
   return escapeHtml(t('liveFix', gpsValues.has_fix)) + satellitesText;
 }
 
+// ---- HW-290 (motion board): tilt, pressure and compass
+// Above this turning speed (largest of the gyro's three axes) the board counts as "Moving".
+// Our board reads about 1.5 deg/s on each axis when it lies still (15 Dec 2026), so 10 leaves room.
+const MOVING_LIMIT_DEGREES_PER_SECOND = 10;
+
+// The angle between the board and flat, in degrees, from the accelerometer (in g):
+// 0 = lying flat (gravity all on z), 90 = standing on its side, 180 = upside down.
+// Only the ratios matter, so a board that reads a little low (ours gives about 0.9 g) is fine.
+// null when a value is missing or there is almost no gravity in the reading (it cannot be right).
+function tiltFromFlatDegrees(accelerationXInG, accelerationYInG, accelerationZInG) {
+  const accelerations = [accelerationXInG, accelerationYInG, accelerationZInG];
+  if (!accelerations.every(value => typeof value === 'number' && Number.isFinite(value))) return null;
+  const totalAccelerationInG = Math.hypot(accelerationXInG, accelerationYInG, accelerationZInG);
+  if (totalAccelerationInG < 0.3) return null;
+  const cosineOfTilt = Math.min(1, Math.max(-1, accelerationZInG / totalAccelerationInG));
+  return Math.acos(cosineOfTilt) * 180 / Math.PI;
+}
+
+// true when any gyro axis turns faster than the limit, false when all are below it,
+// null when a gyro value is missing (then neither "Moving" nor "Still" is claimed).
+function boardIsMoving(rotationXInDegreesPerSecond, rotationYInDegreesPerSecond, rotationZInDegreesPerSecond) {
+  const rotations = [rotationXInDegreesPerSecond, rotationYInDegreesPerSecond, rotationZInDegreesPerSecond];
+  if (!rotations.every(value => typeof value === 'number' && Number.isFinite(value))) return null;
+  return rotations.some(value => Math.abs(value) > MOVING_LIMIT_DEGREES_PER_SECOND);
+}
+
+function tiltValueHtml(reading) {
+  const motionValues = reading && reading.values ? reading.values : {};
+  const tiltDegrees = tiltFromFlatDegrees(motionValues.acceleration_x_g, motionValues.acceleration_y_g,
+    motionValues.acceleration_z_g);
+  if (tiltDegrees === null) return null;
+  const moving = boardIsMoving(motionValues.rotation_x_degrees_per_second, motionValues.rotation_y_degrees_per_second,
+    motionValues.rotation_z_degrees_per_second);
+  const movementWord = moving === null ? '' : ` · ${moving ? t('liveMoving') : t('liveStill')}`;
+  return escapeHtml(t('liveTiltValue', tiltDegrees.toFixed(1)) + movementWord);
+}
+
+function pressureValueHtml(reading) {
+  const pressureHectopascals = reading && reading.values ? reading.values.pressure_hectopascals : undefined;
+  return typeof pressureHectopascals === 'number' && Number.isFinite(pressureHectopascals)
+    ? `${pressureHectopascals.toFixed(1)} hPa` : null;
+}
+
+function compassValueHtml(reading) {
+  const headingDegrees = reading && reading.values ? reading.values.heading_degrees : undefined;
+  if (typeof headingDegrees !== 'number' || !Number.isFinite(headingDegrees)) return null;
+  return escapeHtml(t('liveCompassValue', headingDegrees.toFixed(0)))
+    + `<div class="live-note">${escapeHtml(t('liveCompassNote'))}</div>`;
+}
+
 // The inside of the Live sensors card. Rebuilt every 5 s, so it holds no buttons.
 function liveSensorsInner() {
   if (liveSensors.piReachable === null) {
@@ -1017,12 +1083,19 @@ function liveSensorsInner() {
   const distanceReading = realReading('hcsr04');
   const waterReading = realReading('water_sensor');
   const gpsReading = realReading('gps');
+  // The HW-290 board saves three readings (data_logger.py): motion, pressure and compass.
+  const motionReading = realReading('mpu6050');
+  const pressureReading = realReading('bmp180');
+  const compassReading = realReading('hmc5883l');
   return (liveSensors.demoValveSeconds !== null
     ? `<div class="row"><span>${escapeHtml(t('liveDemoNote', liveSensors.demoValveSeconds))}</span>${tag('wa', t('liveDemo'))}</div>`
     : '')
     + liveSensorRow(t('liveDistance'), distanceReading, distanceValueHtml(distanceReading))
     + liveSensorRow(t('liveWater'), waterReading, waterValueHtml(waterReading))
-    + liveSensorRow(t('liveGps'), gpsReading, gpsValueHtml(gpsReading));
+    + liveSensorRow(t('liveGps'), gpsReading, gpsValueHtml(gpsReading))
+    + liveSensorRow(t('liveTilt'), motionReading, tiltValueHtml(motionReading))
+    + liveSensorRow(t('livePressure'), pressureReading, pressureValueHtml(pressureReading))
+    + liveSensorRow(t('liveCompass'), compassReading, compassValueHtml(compassReading));
 }
 
 function liveSensorsScreen() {
