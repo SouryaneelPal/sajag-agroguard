@@ -17,6 +17,8 @@
      When the valve closes on its own, the Uno reports it as an event line:
       {"device":"uno","event":"valve closed","reason":"dose complete","open_ms":60000}
       {"device":"uno","event":"valve closed","reason":"heartbeat lost","open_ms":12034}
+     A command line that starts but never ends (no new byte for 100 ms) is thrown away, not run:
+      {"device":"uno","event":"partial command dropped","length":2}
 
   SAFETY RULES (the firmware enforces these even if the Pi software has a bug):
   - The valve is CLOSED at power-on and after every reset (first thing in setup()).
@@ -67,6 +69,11 @@ const unsigned long HEARTBEAT_TIMEOUT_SECONDS = 10UL;
 // Commands are short; anything longer is refused instead of overflowing memory.
 const int MAXIMUM_COMMAND_LENGTH = 24;
 
+// The Pi sends each command in one go (a few milliseconds). If part of a line arrives and
+// then nothing more for this long, the rest was lost (for example a reset or a damaged
+// byte), so the part is thrown away instead of sticking to the front of the next command.
+const unsigned long PARTIAL_COMMAND_TIMEOUT_MILLISECONDS = 100UL;
+
 unsigned long lastReadingTimeMilliseconds = 0;
 
 bool valveIsOpen = false;
@@ -77,6 +84,7 @@ unsigned long lastHeartbeatMilliseconds = 0;
 char commandBuffer[MAXIMUM_COMMAND_LENGTH + 1];
 int commandLength = 0;
 bool commandTooLong = false;
+unsigned long lastCommandByteMilliseconds = 0;
 
 void closeValve() {
   digitalWrite(VALVE_PIN, LOW);
@@ -187,11 +195,31 @@ void handleCommand(const char *commandText) {
   }
 }
 
+// Throws away a command line that started but never finished (see
+// PARTIAL_COMMAND_TIMEOUT_MILLISECONDS). It is reported as an event, never run.
+void dropStalePartialCommand() {
+  bool partLineWaiting = commandLength > 0 || commandTooLong;
+  if (!partLineWaiting) {
+    return;
+  }
+  // Unsigned subtraction keeps working when millis() wraps round after about 49 days.
+  if (millis() - lastCommandByteMilliseconds < PARTIAL_COMMAND_TIMEOUT_MILLISECONDS) {
+    return;
+  }
+  Serial.print("{\"device\":\"uno\",\"event\":\"partial command dropped\",\"length\":");
+  Serial.print(commandLength);
+  Serial.println("}");
+  commandLength = 0;
+  commandTooLong = false;
+}
+
 // Collects characters until a newline, then runs the command. Never waits for input,
 // so the readings and the safety checks in loop() keep running.
 void readCommandsFromPi() {
+  dropStalePartialCommand();
   while (Serial.available() > 0) {
     char receivedCharacter = (char)Serial.read();
+    lastCommandByteMilliseconds = millis();
     if (receivedCharacter == '\r') {
       continue;  // accept both "\n" and "\r\n" line endings
     }
