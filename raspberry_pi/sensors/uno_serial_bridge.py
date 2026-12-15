@@ -80,10 +80,10 @@ class UnoSerialBridge:
             message = json.loads(text_line)
         except json.JSONDecodeError:
             # A partly received line is normal right after connecting; just skip it.
-            self.bad_lines_skipped += 1
+            self._skip_bad_line(text_line)
             return None
         if not isinstance(message, dict):
-            self.bad_lines_skipped += 1
+            self._skip_bad_line(text_line)
             return None
         if not self.sketch_is_running and message.get("device") == "uno":
             self.sketch_is_running = True
@@ -98,6 +98,14 @@ class UnoSerialBridge:
         if sensor_name:
             self.latest_readings[sensor_name] = message
         return message
+
+    def _skip_bad_line(self, text_line: str) -> None:
+        """Count a line that is not a JSON object. Before the sketch runs this is normal boot
+        noise; after that it means bytes were lost or damaged on the cable, so it is logged."""
+        self.bad_lines_skipped += 1
+        if self.sketch_is_running:
+            logger.warning("Uno: skipped a damaged line (not valid JSON, %d so far): %r",
+                           self.bad_lines_skipped, text_line[:120])
 
     def wait_until_sketch_is_running(self, timeout_seconds: float | None = None) -> None:
         """Read lines until the sketch sends valid JSON. Raises UnoNotReadyError on timeout.
