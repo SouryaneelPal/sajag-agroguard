@@ -19,6 +19,8 @@
       {"device":"uno","event":"valve closed","reason":"heartbeat lost","open_ms":12034}
      A command line that starts but never ends (no new byte for 100 ms) is thrown away, not run:
       {"device":"uno","event":"partial command dropped","length":2}
+     An unknown, too long or half-received command also closes the valve (if it was open):
+      {"device":"uno","event":"valve closed","reason":"unknown command","open_ms":4210}
 
   SAFETY RULES (the firmware enforces these even if the Pi software has a bug):
   - The valve is CLOSED at power-on and after every reset (first thing in setup()).
@@ -27,10 +29,26 @@
     HEARTBEAT_TIMEOUT_SECONDS, the valve closes: if the Pi crashes, freezes or the USB
     cable is pulled, water cannot keep running.
   - A second DOSE while one is running is refused; send STOP first.
+  - A command the Uno cannot understand (unknown, too long, or only half received)
+    closes the valve. When in doubt, close.
 
-  NO PUMP OR VALVE IS CONNECTED YET. The built-in LED on pin 13 stands in for the valve.
-  Before connecting a real valve: move it to a different pin. The Uno's bootloader
-  flashes pin 13 for a moment after every reset, which would briefly open a real valve.
+  Valve output: relay 1 of an HL-52S 2-channel relay board (SRD-05VDC 5 V coils,
+  optocoupler inputs, JD-VCC jumper on VCC). Its inputs are ACTIVE-LOW:
+      IN1 LOW              -> relay ON  -> valve OPEN
+      IN1 HIGH or floating -> relay OFF -> valve CLOSED
+  The valve goes on relay 1 COM + NO (NC unused), so relay off = valve closed.
+  Only setValveOutputs() drives the relay pin, so the LOW/HIGH logic cannot be flipped
+  by mistake anywhere else.
+  The relay is on pin 7, NOT pin 13: the bootloader blinks pin 13 for a moment after
+  every reset, which would briefly switch on a relay there. Pin 13's "L" LED still shows
+  the valve state (on = open) so it can be seen at a glance.
+  NO VALVE IS WIRED TO THE RELAY'S SCREW TERMINALS YET.
+
+  Wiring (relay board -> Arduino Uno):
+      VCC -> 5V
+      GND -> GND
+      IN1 -> pin 7
+      IN2 -> not connected (floating = relay 2 off)
 
   Wiring (water sensor -> Arduino Uno):
       S (signal) -> A0
@@ -53,7 +71,11 @@
 */
 
 const int WATER_SENSOR_PIN = A0;
-const int VALVE_PIN = LED_BUILTIN;   // pin 13 = built-in LED, standing in for the valve (see above)
+const int VALVE_RELAY_PIN = 7;                    // HL-52S relay board IN1 (active-low, see above)
+const int VALVE_INDICATOR_LED_PIN = LED_BUILTIN;  // pin 13 "L" LED: on while the valve is open
+// The relay board's inputs are active-low. Used only in setValveOutputs() and setup().
+const int RELAY_INPUT_LEVEL_FOR_VALVE_OPEN = LOW;
+const int RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED = HIGH;
 const unsigned long READING_INTERVAL_MILLISECONDS = 1000;
 const long SERIAL_BAUD_RATE = 57600;
 const float ADC_REFERENCE_VOLTAGE = 5.0;   // Uno default analogue reference
@@ -90,8 +112,20 @@ int commandLength = 0;
 bool commandTooLong = false;
 unsigned long lastCommandByteMilliseconds = 0;
 
+// The ONLY place that drives the relay and the L LED. Everything else calls closeValve()
+// or openValveForSeconds(), so the active-low relay logic is written exactly once.
+void setValveOutputs(bool valveShouldBeOpen) {
+  if (valveShouldBeOpen) {
+    digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_OPEN);
+    digitalWrite(VALVE_INDICATOR_LED_PIN, HIGH);
+  } else {
+    digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED);
+    digitalWrite(VALVE_INDICATOR_LED_PIN, LOW);
+  }
+}
+
 void closeValve() {
-  digitalWrite(VALVE_PIN, LOW);
+  setValveOutputs(false);
   valveIsOpen = false;
 }
 
@@ -100,7 +134,7 @@ void openValveForSeconds(unsigned long valveSeconds) {
   valveOpenDurationMilliseconds = valveSeconds * 1000UL;
   lastHeartbeatMilliseconds = valveOpenedAtMilliseconds;  // starting a dose counts as a heartbeat
   valveIsOpen = true;
-  digitalWrite(VALVE_PIN, HIGH);
+  setValveOutputs(true);
 }
 
 void reportValveClosedEvent(const char *reason) {
@@ -111,6 +145,16 @@ void reportValveClosedEvent(const char *reason) {
   Serial.print("\",\"open_ms\":");
   Serial.print(openMilliseconds);
   Serial.println("}");
+}
+
+// Used when a command line could not be understood: close the valve, and if it was open,
+// say so in the usual "valve closed" event so the Pi marks the dose as ended.
+void closeValveBecauseOfBadCommand(const char *reason) {
+  bool wasOpen = valveIsOpen;
+  closeValve();
+  if (wasOpen) {
+    reportValveClosedEvent(reason);
+  }
 }
 
 void replyRefused(const char *commandName, const char *reason) {
@@ -195,6 +239,7 @@ void handleCommand(const char *commandText) {
     handleHeartbeatCommand();
   } else {
     // The unknown text is not echoed back, so the reply is always valid JSON.
+    closeValveBecauseOfBadCommand("unknown command");
     replyRefused("UNKNOWN", "unknown command");
   }
 }
@@ -213,6 +258,7 @@ void dropStalePartialCommand() {
   Serial.print("{\"device\":\"uno\",\"event\":\"partial command dropped\",\"length\":");
   Serial.print(commandLength);
   Serial.println("}");
+  closeValveBecauseOfBadCommand("partial command dropped");
   commandLength = 0;
   commandTooLong = false;
 }
@@ -230,6 +276,7 @@ void readCommandsFromPi() {
     if (receivedCharacter == '\n') {
       commandBuffer[commandLength] = '\0';
       if (commandTooLong) {
+        closeValveBecauseOfBadCommand("command too long");
         replyRefused("UNKNOWN", "command too long");
       } else if (commandLength > 0) {
         handleCommand(commandBuffer);
@@ -277,7 +324,12 @@ void sendWaterReading(unsigned long currentTimeMilliseconds) {
 
 void setup() {
   // Valve closed FIRST, before anything else can happen after power-on or a reset.
-  pinMode(VALVE_PIN, OUTPUT);
+  // Until now the relay pin has been an input (floating = relay off). Writing HIGH while it
+  // is still an input sets its level, so when pinMode() makes it an output it starts HIGH
+  // (relay off) and never goes LOW for even a moment.
+  digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED);
+  pinMode(VALVE_RELAY_PIN, OUTPUT);
+  pinMode(VALVE_INDICATOR_LED_PIN, OUTPUT);
   closeValve();
 
   Serial.begin(SERIAL_BAUD_RATE);

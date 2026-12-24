@@ -269,6 +269,20 @@ def test_heartbeat_lost_event_aborts_the_dose(tmp_path, monkeypatch):
     assert client.get("/api/audit/verify").json()["chain_ok"]
 
 
+@pytest.mark.parametrize("close_reason", ["unknown command", "command too long", "partial command dropped"])
+def test_uno_closing_the_valve_after_a_bad_command_aborts_the_dose(tmp_path, monkeypatch, close_reason):
+    # Since the relay branch the sketch closes the valve when it cannot understand a line.
+    client, fake_port, _, dose_id = start_running_dose(tmp_path, monkeypatch)
+    fake_port.lines_still_to_send.append(
+        ('{"device":"uno","event":"valve closed","reason":"' + close_reason + '","open_ms":4210}\r\n').encode())
+
+    client.app.state.valve.run_one_cycle()
+
+    assert latest_dose_status(client) == f"aborted ({close_reason})"
+    assert client.get("/api/valve/state").json()["valve"] == "closed"
+    assert any(action.startswith(f"Dose {dose_id} aborted ({close_reason})") for action in audit_actions(client))
+
+
 def test_water_readings_are_saved_by_the_backend_when_it_owns_the_port(tmp_path, monkeypatch):
     client, fake_port, _, _ = start_running_dose(tmp_path, monkeypatch)
     fake_port.lines_still_to_send.append(WATER_LINE)
