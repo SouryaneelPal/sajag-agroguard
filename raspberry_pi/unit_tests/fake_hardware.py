@@ -25,12 +25,69 @@ class FakeI2CBus:
         self._registers_for(i2c_address)
         self.writes.append((i2c_address, register, value))
 
+    def write_i2c_block_data(self, i2c_address: int, register: int, data: list[int]) -> None:
+        registers = self._registers_for(i2c_address)
+        for offset, value in enumerate(data):
+            registers[register + offset] = value
+            self.writes.append((i2c_address, register + offset, value))
+
     def read_byte_data(self, i2c_address: int, register: int) -> int:
         return self._registers_for(i2c_address).get(register, 0)
 
     def read_i2c_block_data(self, i2c_address: int, start_register: int, length: int) -> list[int]:
         registers = self._registers_for(i2c_address)
         return [registers.get(start_register + offset, 0) for offset in range(length)]
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeADS1115Bus:
+    """Behaves like smbus2.SMBus with one ADS1115 on it, for the calls sensors/ads1115_adc.py makes.
+
+    volts_by_channel gives the voltage on A0-A3. Writing the config register with bit 15 set
+    "converts" the chosen channel at once; conversions_never_finish lets a test play a stuck chip.
+    keeps_settings=False plays some other chip at 0x48 that does not keep what is written.
+    """
+
+    def __init__(self, volts_by_channel: dict[int, float], i2c_address: int = 0x48,
+                 conversions_never_finish: bool = False, keeps_settings: bool = True) -> None:
+        self.volts_by_channel = volts_by_channel
+        self.i2c_address = i2c_address
+        self.conversions_never_finish = conversions_never_finish
+        self.keeps_settings = keeps_settings
+        self.config_register = 0x8583          # the datasheet's power-on value
+        self.conversion_register = 0
+        self.written_configs: list[int] = []
+        self.closed = False
+
+    def _check_address(self, i2c_address: int) -> None:
+        if i2c_address != self.i2c_address:
+            raise OSError(121, "Remote I/O error")
+
+    def write_i2c_block_data(self, i2c_address: int, register: int, data: list[int]) -> None:
+        self._check_address(i2c_address)
+        value = (data[0] << 8) | data[1]
+        if register != 0x01:
+            return
+        self.written_configs.append(value)
+        if not self.keeps_settings:
+            return
+        if value & 0x8000:                     # start one conversion
+            channel_number = ((value >> 12) & 0b111) - 0b100
+            full_scale_volts = {0b000: 6.144, 0b001: 4.096, 0b010: 2.048}[(value >> 9) & 0b111]
+            raw_value = round(self.volts_by_channel.get(channel_number, 0.0) / full_scale_volts * 32768)
+            raw_value = max(-32768, min(32767, raw_value))
+            self.conversion_register = raw_value & 0xFFFF
+            finished_bit = 0 if self.conversions_never_finish else 0x8000
+            self.config_register = (value & 0x7FFF) | finished_bit
+        else:
+            self.config_register = value | 0x8000   # idle: bit 15 reads 1
+
+    def read_i2c_block_data(self, i2c_address: int, register: int, length: int) -> list[int]:
+        self._check_address(i2c_address)
+        value = self.config_register if register == 0x01 else self.conversion_register
+        return [value >> 8, value & 0xFF][:length]
 
     def close(self) -> None:
         self.closed = True
