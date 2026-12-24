@@ -9,7 +9,8 @@ and recorded the result.
 | Part | Connected to | Code | Status |
 |---|---|---|---|
 | Raspberry Pi 4 Model B 8 GB | — (main computer, hostname `agroguard`) | `raspberry_pi/` | Running headless, SSH works |
-| HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1 | `sensors/hw290_motion.py` | Not wired yet: header pins need soldering |
+| HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | Pi I2C bus 1, through the shared breadboard lines | `sensors/hw290_motion.py` | Wired. Tilt, pressure and compass checked live in the app (PR #20). The compass overflows near metal and sometimes skips readings |
+| ADS1115 16-bit ADC (HW-193 board) | Pi I2C bus 1 at `0x48`, through the shared breadboard lines | `sensors/ads1115_adc.py` | Wired and tested on 25 Dec 2026: A0 read 0 V and 3.3 V correctly (see below). Nothing on A0–A3 yet; the logger saves the four voltages, the app does not show them |
 | u-blox NEO-6M GPS (GY-GPS6MV2) | Pi UART `/dev/serial0` | `sensors/gps_neo6m.py` | Wired and tested on 8 Dec 2026: data link OK. Outdoor test on 9 Dec 2026: first fix after about 15.2 min, but it cannot hold it yet (partial pass, see below) |
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
@@ -254,6 +255,25 @@ in about 15 minutes: a water reading with one `"` missing, one HEARTBEAT reply l
 fast. Changed to 57600 baud (about 0.8 % off) on both sides, and the sketch now throws away
 a command line that stops arriving for 100 ms. Not yet re-tested on the real Uno.
 
+## ADS1115 ADC test notes (25 Dec 2026)
+
+HW-193 ADS1115 board on the breadboard, sharing I2C bus 1 with the HW-290. Wiring:
+VDD → pin 1 (3.3 V), GND → pin 9, SCL → pin 5, SDA → pin 3, ADDR → GND, ALRT and A0–A3
+not connected. The Pi was on the official 5.1 V 3 A supply; `vcgencmd get_throttled`
+gave `0x0`. `i2cdetect -y 1` showed `1e`, `48`, `68`, `77`, so the ADS1115 is at `0x48`.
+
+Read-only test with smbus2 (single-shot reads, ±4.096 V range, 128 samples per second):
+
+| Test | Expected | Measured | Result |
+|---|---|---|---|
+| A0–A3 floating (nothing connected) | Wander, no fixed value | 0.546–0.652 V, changing between reads | Pass |
+| A0 jumpered to GND | About 0.000 V | −0.0001 V (raw −1), 5 of 5 reads | Pass |
+| A0 jumpered to VDD (3.3 V) | About 3.3 V | 3.2945–3.2948 V (raw 26356–26358) | Pass |
+
+During the A0 tests, A1–A3 stayed floating at about 0.55–0.65 V. The first A0-to-GND try
+still floated because the jumper was not making contact; it read correctly once the jumper
+was reseated.
+
 ## To buy
 
 | Part | Purpose / phase | Code |
@@ -264,7 +284,7 @@ a command line that stops arriving for 100 ms. Not yet re-tested on the real Uno
 | pH kit | Cross-checking the soil probe pH | — |
 | BME280 | Air temperature / humidity / pressure | placeholder |
 | BH1750 | Light level | placeholder |
-| MiCS-6814 + ADS1115 | E-nose chamber 1 (Phase 1) | placeholder |
+| MiCS-6814 (the ADS1115 for it is already wired, see above) | E-nose chamber 1 (Phase 1) | placeholder |
 | 2x ENS160 + AHT21 | E-nose chambers 1 and 2 (Phase 1) | placeholder |
 | Piezo contact mic (+ preamp, USB sound card) | Stem acoustic emissions (Phase 1) | placeholder |
 | HX711 + load cell | Weighing | placeholder |

@@ -11,13 +11,14 @@ if you change wiring, change both.
 
 | Physical pin | Name | Used by |
 |---|---|---|
-| 1 | 3.3 V | HW-290 VCC (later shared through a breadboard rail with the other 3.3 V I2C boards) |
+| 1 | 3.3 V | Breadboard 3.3 V line: HW-290 VCC, ADS1115 VDD |
 | 2 | 5 V | NEO-6M GPS VCC |
-| 3 | GPIO2 / SDA1 | HW-290 SDA (I2C bus 1) |
+| 3 | GPIO2 / SDA1 | Breadboard SDA line: HW-290 SDA, ADS1115 SDA (I2C bus 1) |
 | 4 | 5 V | HC-SR04 VCC |
-| 5 | GPIO3 / SCL1 | HW-290 SCL (I2C bus 1) |
-| 6 | GND | HW-290 GND, GPS GND |
+| 5 | GPIO3 / SCL1 | Breadboard SCL line: HW-290 SCL, ADS1115 SCL (I2C bus 1) |
+| 6 | GND | GPS GND |
 | 8 | GPIO14 / TXD | GPS RX (optional) |
+| 9 | GND | Breadboard GND line: HW-290 GND, ADS1115 GND, ADS1115 ADDR |
 | 10 | GPIO15 / RXD | GPS TX |
 | 14 | GND | HC-SR04 GND, bottom of echo divider |
 | 16 | GPIO23 | HC-SR04 Trig |
@@ -26,18 +27,30 @@ if you change wiring, change both.
 
 ## Connected now
 
-### HW-290 / GY-87 (MPU-6050 + BMP180 + HMC5883L)
+### Shared I2C breadboard lines (since 25 Dec 2026)
 
-> **Not wired yet:** the header pins on our HW-290 still need soldering.
-> Pins that are only pushed through the holes make unreliable contact, so the
-> chips may appear and disappear in `i2cdetect`. Solder first, then wire as below.
+Pi pins 1, 3, 5 and 9 each go to one line on the breadboard. The HW-290 and the
+ADS1115 both plug into those lines, so they share the 3.3 V power, the ground and
+I2C bus 1. Each chip has its own address, so they do not clash.
+
+| Pi pin | Breadboard line | HW-290 | ADS1115 (HW-193) |
+|---|---|---|---|
+| 1 (3.3 V) | 3.3 V | VCC | VDD |
+| 9 (GND) | GND | GND | GND and ADDR |
+| 3 (GPIO2, SDA1) | SDA | SDA | SDA |
+| 5 (GPIO3, SCL1) | SCL | SCL | SCL |
+
+`i2cdetect -y 1` should show `1e`, `48`, `68` and `77`
+(`1e` only after the HW-290 compass is switched on, see below).
+
+### HW-290 / GY-87 (MPU-6050 + BMP180 + HMC5883L)
 
 | HW-290 pin | Raspberry Pi | Note |
 |---|---|---|
-| VCC | pin 1 (3.3 V) | Board has its own regulator |
-| GND | pin 6 (GND) | |
-| SDA | pin 3 (GPIO2) | I2C bus 1 |
-| SCL | pin 5 (GPIO3) | I2C bus 1 |
+| VCC | pin 1 (3.3 V), through the breadboard 3.3 V line | Board has its own regulator |
+| GND | pin 9 (GND), through the breadboard GND line | |
+| SDA | pin 3 (GPIO2), through the breadboard SDA line | I2C bus 1 |
+| SCL | pin 5 (GPIO3), through the breadboard SCL line | I2C bus 1 |
 | FSYNC, INTA, DRDY | not connected | |
 
 I2C addresses: MPU-6050 `0x68`, BMP180 `0x77`, HMC5883L `0x1E`.
@@ -45,6 +58,20 @@ The compass only appears after the MPU-6050 "I2C bypass" is switched on, which
 `hw290_motion.py` does. Check with `i2cdetect -y 1`: before running the test you
 should see `68` and `77`; after running it, `1e` as well. If you see `0d` instead
 of `1e`, your board has a QMC5883L clone compass, which needs a different driver.
+
+### ADS1115 16-bit ADC (HW-193 board)
+
+| ADS1115 pin | Raspberry Pi | Note |
+|---|---|---|
+| VDD | pin 1 (3.3 V), through the breadboard 3.3 V line | Inputs must stay between GND and 3.3 V |
+| GND | pin 9 (GND), through the breadboard GND line | |
+| SCL | pin 5 (GPIO3), through the breadboard SCL line | I2C bus 1 |
+| SDA | pin 3 (GPIO2), through the breadboard SDA line | I2C bus 1 |
+| ADDR | breadboard GND line | Sets address `0x48` |
+| ALRT | not connected | |
+| A0–A3 | not connected yet | Will take the MiCS-6814 outputs (see Planned). Unconnected inputs float at about 0.5–0.7 V |
+
+Driver: `raspberry_pi/sensors/ads1115_adc.py` (address in `config.yaml` under `ads1115_adc`).
 
 ### NEO-6M GPS (GY-GPS6MV2)
 
@@ -127,7 +154,6 @@ when the parts arrive** before wiring.
 | MLX90614 leaf thermometer | `0x5A` | Buy the 3.3 V version |
 | BME280 | `0x76` | `0x77` would clash with the BMP180 |
 | BH1750 | `0x23` | ADDR pin to GND |
-| ADS1115 (for MiCS-6814) | `0x48` | ADDR pin to GND |
 | ENS160 #1 / #2 | `0x52` / `0x53` | Set by the ADD pin |
 | AHT21 on both ENS160 boards | `0x38` / `0x38` | **Clash** – plan a TCA9548A multiplexer |
 
