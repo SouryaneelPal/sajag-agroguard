@@ -1,8 +1,9 @@
 """HW-290 / GY-87 10-axis module driver: MPU-6050 + BMP180 + HMC5883L.
 
-Wiring (HW-290 -> Raspberry Pi 4, physical pin numbers):
+Wiring (HW-290 -> Raspberry Pi 4, physical pin numbers). Since 25 Dec 2026 these go
+through breadboard lines that the ADS1115 ADC shares (see docs/wiring.md):
     VCC  -> pin 1  (3.3 V)   the board has its own regulator, 3.3 V is enough
-    GND  -> pin 6  (GND)
+    GND  -> pin 9  (GND)
     SDA  -> pin 3  (GPIO2, I2C1 SDA)
     SCL  -> pin 5  (GPIO3, I2C1 SCL)
     FSYNC, INTA, DRDY -> not connected

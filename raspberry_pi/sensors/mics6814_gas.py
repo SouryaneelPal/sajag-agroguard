@@ -8,6 +8,7 @@ Every call raises SensorNotAvailableError until the real driver is written.
 Planned wiring (Raspberry Pi 4 physical pin numbers):
     MiCS-6814 has analogue outputs (RED, OX, NH3); the Pi has no ADC, so an ADS1115 is used.
     ADS1115 VDD -> pin 1 (3.3 V), GND -> pin 9, SDA -> pin 3, SCL -> pin 5, ADDR -> GND (0x48)
+    The ADS1115 itself is wired and has a real driver: sensors/ads1115_adc.py (25 Dec 2026).
     MiCS-6814 RED -> ADS1115 A0, OX -> A1, NH3 -> A2
     MiCS-6814 heater needs 5 V: VCC -> pin 4 (5 V). Check the breakout's output voltage
     stays below the ADS1115's VDD before connecting.

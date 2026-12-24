@@ -18,6 +18,9 @@ hw290_motion:
   # Look it up for your village; 0.0 means "not corrected yet".
   magnetic_declination_degrees: 0.0
 
+ads1115_adc:
+  address: 0x48                    # ADDR wired to GND. Shares the I2C bus with the HW-290.
+
 gps_neo6m:
   serial_port: /dev/serial0
   baud_rate: 9600
@@ -53,7 +56,6 @@ planned:
   mlx90614_address: 0x5A
   bme280_address: 0x76
   bh1750_address: 0x23
-  ads1115_address: 0x48
   ens160_addresses: [0x52, 0x53]
   # WILL CLASH: the Uno (CH340 clone) already takes /dev/ttyUSB0. When the probe arrives,
   # use the adapter's own /dev/serial/by-id/ name or a udev rule instead of ttyUSB0.
