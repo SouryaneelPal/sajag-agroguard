@@ -16,6 +16,7 @@ two programs never open the same port. Set SAJAG_VALVE the same way for both pro
 
 Sensors used (see docs/wiring.md for full wiring):
     HW-290 (MPU-6050, BMP180, HMC5883L) on I2C bus 1
+    ADS1115 analogue-to-digital converter (A0-A3 in volts) on the same I2C bus, address 0x48
     NEO-6M GPS on /dev/serial0
     HC-SR04 ultrasonic on GPIO23 (Trig) / GPIO24 (Echo, through divider)
     Arduino Uno water sensor on /dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0 (CH340 clone)
@@ -38,6 +39,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app import db as sajag_database
+from sensors.ads1115_adc import ADS1115Board
 from sensors.common import RASPBERRY_PI_FOLDER, SensorNotFoundError, load_config
 from sensors.gps_neo6m import GPSNeo6M
 from sensors.hw290_motion import HW290Module
@@ -68,6 +70,11 @@ CSV_COLUMNS = [
     "ultrasonic_distance_centimetres",
     "water_sensor_raw_value",
     "water_sensor_voltage",
+    # Raw ADC volts for testing: nothing is wired to A0-A3 yet (the MiCS-6814 has not arrived).
+    "ads1115_a0_volts",
+    "ads1115_a1_volts",
+    "ads1115_a2_volts",
+    "ads1115_a3_volts",
 ]
 
 
@@ -99,6 +106,8 @@ DATABASE_SENSOR_FIELDS = {
     "hmc5883l": {"heading_degrees": "compass_heading_degrees"},
     "hcsr04": {"distance_centimetres": "ultrasonic_distance_centimetres"},
     "water_sensor": {"raw_value": "water_sensor_raw_value", "voltage": "water_sensor_voltage"},
+    "ads1115": {"a0_volts": "ads1115_a0_volts", "a1_volts": "ads1115_a1_volts",
+                "a2_volts": "ads1115_a2_volts", "a3_volts": "ads1115_a3_volts"},
 }
 
 
@@ -120,6 +129,12 @@ def connect_sensors(config: dict) -> dict:
         print("  [ok]      HW-290")
     except SensorNotFoundError as error:
         print(f"  [skip]    HW-290: {error}")
+
+    try:
+        connected_sensors["ads1115"] = ADS1115Board(config["ads1115_adc"], config["i2c"]["bus_number"])
+        print("  [ok]      ADS1115 (A0-A3 in volts)")
+    except SensorNotFoundError as error:
+        print(f"  [skip]    ADS1115: {error}")
 
     gps_config = config["gps_neo6m"]
     try:
@@ -205,6 +220,18 @@ def take_one_reading(connected_sensors: dict) -> dict:
         except (OSError, ValueError) as error:
             # A loose wire mid-run gives an OSError; log it and try again next cycle.
             print(f"HW-290 read failed this cycle: {error}")
+
+    ads1115_board = connected_sensors.get("ads1115")
+    if ads1115_board is not None:
+        try:
+            channel_voltages = ads1115_board.read_all_channels()
+            row["ads1115_a0_volts"] = rounded_or_blank(channel_voltages.a0_volts, 4)
+            row["ads1115_a1_volts"] = rounded_or_blank(channel_voltages.a1_volts, 4)
+            row["ads1115_a2_volts"] = rounded_or_blank(channel_voltages.a2_volts, 4)
+            row["ads1115_a3_volts"] = rounded_or_blank(channel_voltages.a3_volts, 4)
+        except OSError as error:
+            # A loose breadboard wire gives an OSError (TimeoutError is one too); try again next cycle.
+            print(f"ADS1115 read failed this cycle: {error}")
 
     ultrasonic_sensor = connected_sensors.get("ultrasonic")
     if ultrasonic_sensor is not None:

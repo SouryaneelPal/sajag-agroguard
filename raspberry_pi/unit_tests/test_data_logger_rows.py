@@ -1,10 +1,14 @@
 """data_logger.py row building with fake sensors: missing data must give blank cells, never crashes."""
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import data_logger
+from app import db as sajag_database
+from fake_hardware import FakeADS1115Bus, FakeI2CBus
+from sensors import ads1115_adc
 from sensors.common import SensorNotFoundError, load_config
 from sensors.gps_neo6m import GPSFix
 from sensors.hw290_motion import CompassReading, MotionReading, PressureReading
@@ -124,10 +128,12 @@ def test_logger_writes_a_csv_file(monkeypatch: pytest.MonkeyPatch, tmp_path) -> 
 
 
 # ---------------- the backend owns the Uno when SAJAG_VALVE=uno
-def connect_with_only_the_uno_possible(monkeypatch):
+def connect_with_only_the_uno_possible(monkeypatch, sensor_classes_left_real=()):
     def sensor_not_connected(*arguments, **keyword_arguments):
         raise SensorNotFoundError("not connected in this test")
-    for sensor_class_name in ("HW290Module", "GPSNeo6M", "UltrasonicHCSR04"):
+    for sensor_class_name in ("HW290Module", "ADS1115Board", "GPSNeo6M", "UltrasonicHCSR04"):
+        if sensor_class_name in sensor_classes_left_real:
+            continue
         monkeypatch.setattr(data_logger, sensor_class_name, sensor_not_connected)
     uno_opened = []
     monkeypatch.setattr(data_logger, "UnoSerialBridge",
@@ -147,4 +153,47 @@ def test_data_logger_skips_the_uno_when_the_backend_owns_it(monkeypatch, capsys)
 def test_data_logger_still_reads_the_uno_otherwise(monkeypatch):
     connected_sensors, uno_opened = connect_with_only_the_uno_possible(monkeypatch)
     assert "uno" in connected_sensors and len(uno_opened) == 1
+
+
+# ---------------- the ADS1115 (raw ADC volts, for testing until the gas sensor arrives)
+def test_ads1115_volts_go_into_the_row_and_the_database(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    fake_bus = FakeADS1115Bus({0: 3.2946, 1: 0.6, 2: 0.0, 3: 1.25})
+    monkeypatch.setattr(ads1115_adc, "SMBus", lambda bus_number: fake_bus)
+    ads1115_board = ads1115_adc.ADS1115Board(load_config()["ads1115_adc"])
+
+    row = data_logger.take_one_reading({"ads1115": ads1115_board})
+
+    assert [row[f"ads1115_a{channel}_volts"] for channel in range(4)] == pytest.approx(
+        [3.2946, 0.6, 0.0, 1.25], abs=0.0002)
+    assert row["ads1115_a2_volts"] == 0.0           # a real 0 V reading is kept, not left blank
+    database_connection = sajag_database.connect(str(tmp_path / "logger.db"))
+    assert data_logger.save_reading_to_database(database_connection, row) == ["ads1115"]
+    saved_values = sajag_database.latest_real_sensor_readings(database_connection)["ads1115"]["values"]
+    assert set(saved_values) == {"a0_volts", "a1_volts", "a2_volts", "a3_volts"}
+
+
+def test_ads1115_failing_mid_run_leaves_blanks_not_numbers(capsys: pytest.CaptureFixture) -> None:
+    def loose_wire():
+        raise OSError(121, "Remote I/O error")
+
+    row = data_logger.take_one_reading({"ads1115": SimpleNamespace(read_all_channels=loose_wire)})
+
+    assert all(row[f"ads1115_a{channel}_volts"] == "" for channel in range(4))
+    assert "ADS1115 read failed this cycle" in capsys.readouterr().out
+    assert data_logger.database_rows_from_reading(row) == []     # nothing saved, nothing made up
+
+
+def test_missing_ads1115_is_skipped_and_the_others_still_connect(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(ads1115_adc, "SMBus", lambda bus_number: FakeI2CBus({}))     # no chip on the bus
+    connected_sensors, uno_opened = connect_with_only_the_uno_possible(
+        monkeypatch, sensor_classes_left_real=("ADS1115Board",))
+
+    assert "ads1115" not in connected_sensors and "uno" in connected_sensors
+    assert "[skip]    ADS1115: ADS1115 not found at I2C address 0x48" in capsys.readouterr().out
+
+
+def test_app_does_not_show_the_adc_volts_yet() -> None:
+    # Saved for testing only; the app gets rows for them once the MiCS-6814 is wired.
+    ui_page = (Path(__file__).resolve().parents[2] / "docs" / "ui-prototype.html").read_text()
+    assert "ads1115" not in ui_page.lower()
 
