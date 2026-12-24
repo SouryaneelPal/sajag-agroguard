@@ -123,6 +123,31 @@ Wired and tested on 9 Dec 2026 (results in [hardware_status.md](hardware_status.
 | + | 5V |
 | − | GND |
 
+### Valve relay (HL-52S 2-channel board) → Arduino Uno
+
+Relay 1 switches the irrigation valve. **No valve is wired to the screw terminals yet.**
+The board has SRD-05VDC 5 V relays and optocoupler inputs. Its inputs are
+**active-low**: IN1 LOW = relay on (valve open); IN1 HIGH or not connected = relay off
+(valve closed).
+
+| Relay board pin | Arduino Uno | Note |
+|---|---|---|
+| VCC | 5V | Shared with the water sensor's + (the Uno has only one 5V pin, so use a breadboard 5V line) |
+| GND | GND | Any Uno GND pin |
+| IN1 | pin 7 | `VALVE_RELAY_PIN` in the sketch. **Not pin 13:** the bootloader blinks pin 13 after every reset |
+| IN2 | not connected | Floating = relay 2 off |
+| JD-VCC jumper | fitted to VCC | The relay coils run from the same 5 V as VCC |
+
+| Relay 1 screw terminal | Use |
+|---|---|
+| COM | Valve circuit (later) |
+| NO (normally open) | Valve circuit (later): connected to COM only while the relay is on, so relay off = valve closed |
+| NC (normally closed) | Not used |
+
+The sketch writes pin 7 HIGH before making it an output, so the relay stays off while
+the Uno starts. The Uno's "L" LED (pin 13) still lights while the valve is open.
+One relay coil draws about 70–90 mA, which the Uno's USB supply can give.
+
 ### Arduino Uno → Raspberry Pi
 
 | Uno | Raspberry Pi | Note |
@@ -174,7 +199,7 @@ when the parts arrive** before wiring.
 | 7-in-1 RS485 soil probe | RS485-to-USB adapter → USB (`/dev/ttyUSB0`) | Probe needs its own 5–30 V (check label), Modbus RTU, usually 4800 baud |
 | HX711 DT / SCK | pin 29 (GPIO5) / pin 31 (GPIO6) | |
 | YF-S201 flow sensor pulse | pin 11 (GPIO17) **via 1k/2k divider** | |
-| Relay IN1 (solenoid valve) | pin 13 (GPIO27) | Valve on separate 12 V supply |
+| Relay IN1 (solenoid valve) | pin 13 (GPIO27) | Replaced: the valve relay is now driven by the Uno (see above) |
 | Relay IN2 (dosing pump) | pin 15 (GPIO22) | Pump on separate 12 V supply |
 | 4G module (A7670C / SIM7600) | USB | Needs its own 2 A-capable supply |
 | Piezo contact mic | preamp → USB sound card | Never directly to GPIO |

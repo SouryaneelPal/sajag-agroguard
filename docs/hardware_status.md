@@ -15,7 +15,7 @@ and recorded the result.
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
-| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
+| Uno timed valve: HL-52S relay 1 (no valve on its terminals yet); the L LED on pin 13 shows the state | Arduino Uno pin 7 (relay IN1, active-low) | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Relay on pin 7 added 25 Dec 2026, not bench-tested yet. Earlier, with the LED standing in: tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -128,6 +128,7 @@ Safety limits, built into the Uno so they still hold if the Pi software has a bu
 - **One dose at a time.** A second `DOSE` while one is running is refused; send `STOP` first.
 - **Do not put a real valve on pin 13.** The Uno's bootloader blinks pin 13 for a moment
   after every reset, which would briefly open a real valve. Move it to another pin first.
+  (Done on 25 Dec 2026: the relay is on pin 7.)
 
 The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). The backend uses it
 through `app/valve.py` when started with `SAJAG_VALVE=uno`: approving a dose sends `DOSE`,

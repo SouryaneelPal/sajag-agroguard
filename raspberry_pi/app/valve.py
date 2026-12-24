@@ -3,8 +3,8 @@
 Two drivers share one small interface (ValveDriver):
     MockValveDriver  - default. No hardware; pretends to be the Uno sketch, so CI and
                        laptops can run the whole approve -> valve -> close flow.
-    UnoValveDriver   - the real Arduino Uno (sensors/uno_valve_control.py). Its built-in
-                       LED on pin 13 stands in for the valve; no pump is wired yet.
+    UnoValveDriver   - the real Arduino Uno (sensors/uno_valve_control.py). It switches a
+                       relay on pin 7; no valve is wired to the relay yet.
 Choose with the environment variable SAJAG_VALVE=mock|uno (default mock).
 
 ValveService sits on top of a driver:

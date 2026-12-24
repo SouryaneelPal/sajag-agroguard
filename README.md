@@ -44,7 +44,7 @@ crop rows, so it can check plants and soil without trampling the crop.
 | HW-290 / GY-87 (MPU-6050, BMP180, HMC5883L) | ✅ Have | `sensors/hw290_motion.py` |
 | u-blox NEO-6M GPS | ✅ Have | `sensors/gps_neo6m.py` |
 | HC-SR04 ultrasonic | ✅ Have | `sensors/ultrasonic_hcsr04.py` |
-| Water / rain sensor + Arduino Uno (also runs the timed valve; LED stands in) | ✅ Have | `arduino_uno/`, `sensors/uno_serial_bridge.py`, `sensors/uno_valve_control.py` |
+| Water / rain sensor + Arduino Uno (also runs the timed valve through a relay on pin 7; no valve wired yet) | ✅ Have | `arduino_uno/`, `sensors/uno_serial_bridge.py`, `sensors/uno_valve_control.py` |
 | ESP32 DevKit V1 | ✅ Have | `esp32_crawler/blink_test/` |
 | MLX90614, NoIR camera + webcam, RS485 soil probe, pH kit, BME280, BH1750, MiCS-6814 + ADS1115, 2x ENS160 + AHT21, piezo mic, HX711 + load cell, YF-S201, 4G module | 🛒 To buy | placeholders in `sensors/` |
 | Gearmotors + encoders, Cytron MDD10A | 🛒 To buy | `esp32_crawler/motor_control/` (skeleton) |
@@ -106,7 +106,7 @@ Run one test at a time (Ctrl+C stops it):
 | Placeholders (works without hardware) | `python tests/test_placeholders.py` |
 | All sensors to CSV | `python data_logger.py` (or `--once`, or `--interval 10`) |
 | Backend + UI, mock valve (default) | `uvicorn app.main:app` then open `/ui/ui-prototype.html` |
-| Backend + UI, Uno valve (LED on pin 13) | `SAJAG_VALVE=uno uvicorn app.main:app` (add `SAJAG_DEMO_MODE=1` for 10 s demo runs) |
+| Backend + UI, Uno valve (relay on pin 7) | `SAJAG_VALVE=uno uvicorn app.main:app` (add `SAJAG_DEMO_MODE=1` for 10 s demo runs) |
 
 With `SAJAG_VALVE=uno`, approving a dose in the UI sends `DOSE` to the Uno and the backend
 owns the Uno's serial port: it keeps sending `HEARTBEAT` while the valve is open and saves
@@ -147,8 +147,11 @@ How to check it, read the logs, turn demo mode off and remove it all is in
   reset, refuses any dose over 5,728 s (the 350 L cap at 55 drippers × 4 L/h), and
   closes if the Pi sends no `HEARTBEAT` for 10 s. Tested with the built-in LED on
   9 Dec 2026 (results in [docs/hardware_status.md](docs/hardware_status.md)).
-- **Never put a real valve on Uno pin 13.** The bootloader blinks pin 13 after every
-  reset, which would briefly open the valve. The LED on pin 13 only stands in for testing.
+- **The valve relay is on Uno pin 7, never pin 13.** The bootloader blinks pin 13 after
+  every reset, which would briefly switch on a relay there. The relay board's inputs are
+  active-low, so the sketch holds pin 7 HIGH (relay off, valve closed) from the moment it
+  starts; the "L" LED on pin 13 just shows the valve state. Wiring in
+  [docs/wiring.md](docs/wiring.md).
 - The ESP32 is also 3.3 V only. Motor encoders powered from 5 V need dividers too.
 - **Power the Pi with a good 5 V 3 A USB-C supply** (the official one is best).
   Weak supplies cause random crashes and SD card corruption. A lightning-bolt
