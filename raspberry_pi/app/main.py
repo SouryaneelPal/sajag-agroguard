@@ -10,7 +10,7 @@ queue, so it only works when SAJAG_DEMO_MODE=1 is set (off by default). Demo mod
 also cuts each real valve run to SAJAG_DEMO_VALVE_SECONDS (default 10).
 
 Valve: SAJAG_VALVE=mock (default, no hardware) or SAJAG_VALVE=uno (the Arduino Uno
-from config.yaml; its pin 13 LED stands in for the valve). See app/valve.py.
+from config.yaml; it switches the valve relay on its pin 7). See app/valve.py.
 Approving a dose opens the valve; GET /api/valve/state shows what it is doing."""
 import asyncio
 import contextlib

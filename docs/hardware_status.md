@@ -15,7 +15,7 @@ and recorded the result.
 | HC-SR04 ultrasonic | Pi GPIO23 / GPIO24 (divider) | `sensors/ultrasonic_hcsr04.py` | Wired and tested on 8 Dec 2026: readings within 0.15 cm of measured distances (see below) |
 | Water / rain sensor | Arduino Uno A0 | `arduino_uno/water_sensor_bridge/` | Wired and tested on 9 Dec 2026: dry 0, wet ~252–277 (see below) |
 | Arduino Uno (CH340 clone) | Pi USB `/dev/serial/by-id/usb-1a86_USB2.0-Ser_-if00-port0` | `sensors/uno_serial_bridge.py` | Wired and tested on 9 Dec 2026: Pi reads every message, 0 bad lines (see below) |
-| Uno timed valve (built-in LED on pin 13 stands in; no valve yet) | Arduino Uno pin 13 | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
+| Uno timed valve: HL-52S 2-channel relay board, relay 1 (no valve on its terminals yet; relay 2 free for the pump later); the L LED on pin 13 shows the state | Arduino Uno pin 7 (relay IN1, active-low) | `arduino_uno/water_sensor_bridge/`, `sensors/uno_valve_control.py` | Relay on pin 7 bench-tested on the Mac on 25 Dec 2026 with nothing on its terminals: stays off at power-up and reset, DOSE 5, STOP and the 10 s heartbeat cut-off all passed (see below). Earlier, with the LED standing in: tested on the Mac on 9 Dec 2026: DOSE, STOP, HEARTBEAT and the 10 s heartbeat cut-off all worked (see below). Tested through the Pi on 10 Dec 2026: approve → DOSE → HEARTBEAT, Stop, Pi crash and one port owner all passed with the backend (`app/valve.py`, `SAJAG_VALVE=uno`) (see below) |
 | ESP32 DevKit V1 (ESP32-WROOM-32) | USB (for flashing) | `esp32_crawler/blink_test/` | Not tested yet |
 
 ## HC-SR04 test notes (8 Dec 2026)
@@ -128,6 +128,7 @@ Safety limits, built into the Uno so they still hold if the Pi software has a bu
 - **One dose at a time.** A second `DOSE` while one is running is refused; send `STOP` first.
 - **Do not put a real valve on pin 13.** The Uno's bootloader blinks pin 13 for a moment
   after every reset, which would briefly open a real valve. Move it to another pin first.
+  (Done on 25 Dec 2026: the relay is on pin 7.)
 
 The Pi side is `sensors/uno_valve_control.py` (`UnoValveController`). The backend uses it
 through `app/valve.py` when started with `SAJAG_VALVE=uno`: approving a dose sends `DOSE`,
@@ -274,6 +275,36 @@ During the A0 tests, A1–A3 stayed floating at about 0.55–0.65 V. The first A
 still floated because the jumper was not making contact; it read correctly once the jumper
 was reseated.
 
+## Valve relay bench test (25 Dec 2026)
+
+HL-52S 2-channel relay board (SRD-05VDC 5 V coils, optocoupler inputs, active-low,
+JD-VCC jumper on VCC) driven by the Uno on `relay-valve-output`. Wiring: relay VCC → Uno
+5V, GND → Uno GND, IN1 → Uno pin 7, IN2 not connected. **Nothing in the screw
+terminals.** The Uno was on the Mac (`/dev/cu.usbserial-10`, 57600 baud); commands were
+sent from a one-off Python script on the Mac. The board has no power LED, only DS1 and
+DS2 for the two relays. Relay and LEDs were checked by eye and ear; times come from the
+Uno's own replies.
+
+| Test | Expected | What the Uno reported | What was seen | Result |
+|---|---|---|---|---|
+| Power-up (USB plugged in) | Relay 1 off, no click | `started`, `"valve":"closed"` | DS1 off, no click; L blinked once (bootloader) | Pass |
+| Reset button ×3, plus 5 restarts from opening the port | Relay 1 off, no click | `started`, `"valve":"closed"` each time | DS1 off, no click; L blinked once each time | Pass |
+| `DOSE 5` (run twice) | Relay 1 on for about 5 s, then off by itself | `accepted`, then `valve closed`, `dose complete`, `open_ms` 5000 | Click on, DS1 and L lit about 5 s, click off | Pass |
+| `DOSE 60`, then `STOP` after 4 s | Relay 1 off at once on STOP | `STOP` → `closed`, `stop command` within 10 ms | Click on, DS1 and L lit about 4 s, click off at STOP | Pass |
+| `DOSE 60`, `HEARTBEAT` at about 3, 6 and 9 s, then nothing | Relay stays on while heartbeats arrive, off about 10 s after the last one | Each `HEARTBEAT` → `accepted`; `valve closed`, `heartbeat lost`, `open_ms` 19389, 10.0 s after the last heartbeat | Click on, DS1 and L lit about 19 s, click off by itself | Pass |
+
+Relay 2 and DS2 stayed off in every test. The power-up checks count only because the
+DOSE tests then showed the board was powered (it has no power LED).
+
+Seen once: the first time the Mac opened the port after the Uno had been running a
+while with nobody reading, it got a burst of junk and cut-off lines (old data the Mac
+had stored). Clearing the input first gave clean lines every time after that. The Pi
+code already skips damaged lines.
+
+Not tested yet: a real valve on COM + NO, the relay driven through the Pi and the
+backend, and the new "close on an unknown, too long or half-received command" paths on
+real hardware (covered by unit tests).
+
 ## To buy
 
 | Part | Purpose / phase | Code |
@@ -297,7 +328,6 @@ was reseated.
 | MG996R servos | Pan / arm movement | — |
 | Solenoid valve | Irrigation (Phase 1.5) | placeholder (`sensors/actuators.py`) |
 | Dosing pump | Fertigation (Phase 1.5) | placeholder (`sensors/actuators.py`) |
-| Relay module | Switching valve and pump | placeholder (`sensors/actuators.py`) |
 
 When a part arrives: write its real driver, add `tests/test_<part>.py`,
 remove it from `tests/test_placeholders.py`, and move it to "Have now".

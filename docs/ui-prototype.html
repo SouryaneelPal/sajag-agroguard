@@ -726,7 +726,7 @@ function valveCardInner() {
     return `<h3>Valve</h3><div class="row"><span>Waiting for the Pi to report the valve…</span>${tag('in', 'Unknown')}</div>`;
   }
   const driverText = valveState.driver === 'uno'
-    ? 'Arduino Uno (its LED stands in for the valve)'
+    ? 'Arduino Uno (relay on pin 7; no valve wired yet)'
     : 'Mock valve (no hardware connected)';
   let cardHtml = `<h3>Valve</h3><div class="row"><span>Driver</span><b>${escapeHtml(driverText)}</b></div>`;
   if (!valveState.available) {

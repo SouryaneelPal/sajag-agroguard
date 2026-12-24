@@ -7,7 +7,7 @@ This module only asks; the Uno has the final say, and every answer is returned a
 
 The backend uses it through app/valve.py (UnoValveDriver) when SAJAG_VALVE=uno:
 approve() in app/main.py sends DOSE, a background thread sends HEARTBEAT.
-No pump is wired: the Uno's built-in LED on pin 13 stands in for the valve.
+The Uno drives relay 1 of an HL-52S board on pin 7 (active-low); no valve is wired to it yet.
 
 Example (on the Pi, with the Uno plugged in):
     uno_bridge = UnoSerialBridge()

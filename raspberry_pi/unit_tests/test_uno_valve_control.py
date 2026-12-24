@@ -328,3 +328,46 @@ def test_sketch_and_config_use_the_same_baud_rate() -> None:
     baud_in_sketch = re.search(r"const long SERIAL_BAUD_RATE = (\d+);", SKETCH_PATH.read_text())
     assert baud_in_sketch and int(baud_in_sketch.group(1)) == 57600
     assert load_config()["uno_serial_bridge"]["baud_rate"] == int(baud_in_sketch.group(1))
+
+
+# ---------------- the relay (HL-52S, active-low inputs) on Uno pin 7
+def sketch_function_body(function_signature: str) -> str:
+    sketch_text = SKETCH_PATH.read_text()
+    function_text = sketch_text[sketch_text.index(function_signature):]
+    return function_text[:function_text.index("\n}\n")]
+
+
+def test_sketch_drives_the_relay_on_pin_7_and_active_low() -> None:
+    sketch_text = SKETCH_PATH.read_text()
+    assert "const int VALVE_RELAY_PIN = 7;" in sketch_text     # never 13: the bootloader blinks it
+    assert "const int RELAY_INPUT_LEVEL_FOR_VALVE_OPEN = LOW;" in sketch_text
+    assert "const int RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED = HIGH;" in sketch_text
+    # Only setValveOutputs() writes to the relay pin, so the LOW/HIGH logic lives in one place.
+    assert sketch_text.count("digitalWrite(VALVE_RELAY_PIN") == 3   # open, closed, and setup()
+    output_function = sketch_function_body("void setValveOutputs(bool valveShouldBeOpen)")
+    open_part, closed_part = output_function.split("} else {")
+    assert "digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_OPEN);" in open_part
+    assert "digitalWrite(VALVE_INDICATOR_LED_PIN, HIGH);" in open_part        # L LED on = open
+    assert "digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED);" in closed_part
+    assert "digitalWrite(VALVE_INDICATOR_LED_PIN, LOW);" in closed_part
+
+
+def test_sketch_sets_the_relay_pin_high_before_making_it_an_output() -> None:
+    setup_function = sketch_function_body("void setup()")
+    high_first = setup_function.index("digitalWrite(VALVE_RELAY_PIN, RELAY_INPUT_LEVEL_FOR_VALVE_CLOSED);")
+    assert high_first < setup_function.index("pinMode(VALVE_RELAY_PIN, OUTPUT);")
+    assert setup_function.index("closeValve();") < setup_function.index("Serial.begin")
+
+
+def test_every_safety_path_in_the_sketch_closes_the_valve() -> None:
+    assert "setValveOutputs(false);" in sketch_function_body("void closeValve()")
+    assert "closeValve();" in sketch_function_body("void handleStopCommand()")
+    assert "closeValve();" in sketch_function_body("void closeValveBecauseOfBadCommand(const char *reason)")
+    safety_check = sketch_function_body("void checkValveSafety()")
+    assert safety_check.count("closeValve();") == 2                       # dose complete, heartbeat lost
+    assert 'closeValveBecauseOfBadCommand("unknown command");' in sketch_function_body(
+        "void handleCommand(const char *commandText)")
+    assert 'closeValveBecauseOfBadCommand("partial command dropped");' in sketch_function_body(
+        "void dropStalePartialCommand()")
+    assert 'closeValveBecauseOfBadCommand("command too long");' in sketch_function_body(
+        "void readCommandsFromPi()")
