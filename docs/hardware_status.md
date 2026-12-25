@@ -301,9 +301,30 @@ while with nobody reading, it got a burst of junk and cut-off lines (old data th
 had stored). Clearing the input first gave clean lines every time after that. The Pi
 code already skips damaged lines.
 
-Not tested yet: a real valve on COM + NO, the relay driven through the Pi and the
-backend, and the new "close on an unknown, too long or half-received command" paths on
-real hardware (covered by unit tests).
+Not tested yet: a real valve on COM + NO, and the new "close on an unknown, too long or
+half-received command" paths on real hardware (covered by unit tests). The relay driven
+through the Pi and the backend was tested the same day (next section).
+
+## Valve relay driven through the Pi and the backend (25 Dec 2026)
+
+Pi on `main` at `78f795d` (PR #23), Uno back on the Pi's USB with the relay still wired
+and nothing in its screw terminals. Relay 1 did not click when the Uno was plugged in.
+The real `sajag-backend` service was used (`SAJAG_VALVE=uno`, demo mode with 10 s runs),
+not a throw-away database. The UI ran in Chrome on the Mac through an SSH tunnel (Mac
+port 8001 → Pi port 8000). Relay checked by eye and ear; Pi records checked read-only
+over SSH afterwards. `vcgencmd get_throttled` was `0x0`.
+
+Before the test: the backend journal showed `Valve driver: uno` and "the sketch is
+running (first reading 3.4 s after the port was opened)"; `/api/valve/state` said
+`available`, `closed`.
+
+| Test | What was clicked | Relay | Screen | Pi record (audit times are whole seconds) | Result |
+|---|---|---|---|---|---|
+| A. Dose runs to the end | Reset demo → Approve → Approve in the sheet | Clicked on at once (DS1 and L lit), off by itself after about 10 s | Countdown, then "Valve closed: dose complete (reported by the Uno)"; card "Last closed: dose complete (dose 14)" | Opened 05:33:44, `Dose 14 completed: valve closed (dose complete)` at 05:33:54 (10 s) | Pass |
+| B. Stop mid-dose | Reset demo → Approve → Approve → "Stop valve now" after about 5 s | Clicked on, off at once on Stop | Valve closed, dose stopped | Opened 05:36:47, `Stopped dose 15 … valve closed (confirmed by the Uno)` at 05:36:53; status `stopped`, last close reason `stop command` | Pass |
+
+Relay 2 stayed off in both tests. Afterwards the valve state was `closed` with no error,
+and `/api/audit/verify` gave `chain_ok: true` (83 entries).
 
 ## To buy
 
